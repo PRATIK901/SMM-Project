@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Placeholder logo. Replace this file (path set in src/config/brand.ts). -->
+  <rect x="4" y="4" width="40" height="40" rx="10" fill="#262626"/>
+  <rect x="13" y="15" width="22" height="4" rx="2" fill="#fafafa"/>
+  <rect x="13" y="22" width="16" height="4" rx="2" fill="#a3a3a3"/>
+  <rect x="13" y="29" width="10" height="4" rx="2" fill="#a3a3a3"/>
+</svg>

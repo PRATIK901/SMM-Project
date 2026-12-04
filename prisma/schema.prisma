@@ -1,0 +1,19 @@
+// Prisma schema for Socialdesk.
+// Docs (v7): https://www.prisma.io/docs/orm/v7/prisma-schema/overview
+//
+// The connection URL is NOT set here. Prisma 7 reads it from prisma7.config.ts
+// (DIRECT_URL, for the CLI) and the app passes DATABASE_URL (pooled) to the
+// driver adapter at runtime (src/server/db.ts).
+//
+// No models yet: the data model is added in a later part. Every tenant-owned
+// model must carry a workspaceId and be queried through a workspace-scoped
+// repository (see CLAUDE.md, rule 5).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

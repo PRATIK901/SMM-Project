@@ -1,0 +1,101 @@
+# Socialdesk
+
+Multi-tenant social media management SaaS (placeholder name, set in
+`src/config/brand.ts`). See **[docs/SAAS-OVERVIEW.md](docs/SAAS-OVERVIEW.md)**
+for what the product currently contains and **[CLAUDE.md](CLAUDE.md)** for the
+project rules.
+
+## Stack
+
+Next.js 16 (App Router) · TypeScript (strict) · Tailwind CSS v4 · shadcn/ui ·
+Supabase (auth, `@supabase/ssr`) · Prisma 7 on Supabase Postgres · Zod ·
+React Hook Form · TanStack Query · date-fns / date-fns-tz · Vitest · Playwright ·
+ESLint · Prettier.
+
+## Requirements
+
+- Node.js **22.13+** or **24+** (`node --version`)
+- npm 10+
+- A Supabase project (free tier is fine)
+
+## Setup
+
+1. **Install dependencies.** This also generates the Prisma client.
+
+   ```bash
+   npm install
+   ```
+
+2. **Create your local env file.**
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   Fill in `.env.local` from your Supabase dashboard:
+
+   | Variable                               | Where to find it                                                        |
+   | -------------------------------------- | ----------------------------------------------------------------------- |
+   | `NEXT_PUBLIC_SUPABASE_URL`             | Project Settings → API → Project URL                                    |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → Publishable key                           |
+   | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true` |
+   | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)       |
+
+   Put your database password into both connection strings.
+
+3. **Apply database migrations.** There are none yet, so this is a no-op until a later part adds models.
+
+   ```bash
+   npm run db:migrate
+   ```
+
+4. **Install Playwright's browser** (once, for e2e tests).
+
+   ```bash
+   npx playwright install chromium
+   ```
+
+5. **Run the app.**
+
+   ```bash
+   npm run dev
+   ```
+
+   Open http://localhost:3000.
+
+## Scripts
+
+| Command                | What it does                                       |
+| ---------------------- | -------------------------------------------------- |
+| `npm run dev`          | Start the dev server                               |
+| `npm run build`        | Production build                                   |
+| `npm start`            | Run the production build                           |
+| `npm run lint`         | ESLint                                             |
+| `npm run typecheck`    | TypeScript (no emit)                               |
+| `npm run format`       | Format everything with Prettier                    |
+| `npm run format:check` | Check formatting                                   |
+| `npm test`             | Unit tests (Vitest)                                |
+| `npm run test:e2e`     | End-to-end tests (Playwright, starts a dev server) |
+| `npm run check`        | lint + typecheck + format check + unit tests       |
+| `npm run db:generate`  | Regenerate the Prisma client                       |
+| `npm run db:migrate`   | Create/apply a migration in development            |
+| `npm run db:deploy`    | Apply migrations in production                     |
+| `npm run db:studio`    | Open Prisma Studio                                 |
+
+## Folder structure
+
+```
+src/
+  app/            routes (App Router)
+  components/     UI components (ui/ = shadcn/ui)
+  config/         brand.ts: app name, colours, logo
+  lib/            shared code (env, dates, Supabase clients, query client)
+  server/         server-only code: db, env, services/, repositories/
+  providers/      social network adapters (added later; Demo provider first)
+  proxy.ts        Next.js 16 proxy (formerly middleware): Supabase session refresh
+prisma/           schema.prisma and migrations
+prisma7.config.ts Prisma CLI config (uses DIRECT_URL)
+tests/unit        Vitest
+tests/e2e         Playwright
+docs/             product overview and reference spec
+```
