@@ -1,0 +1,106 @@
+/**
+ * Tenant isolation, enforced by the schema itself (CLAUDE.md rule 5).
+ *
+ * Reads prisma/schema.prisma and the migrations, and proves that:
+ * - every tenant table carries a required workspaceId;
+ * - every link between tenant tables is a composite (workspaceId, id) foreign
+ *   key, so Postgres refuses a row pointing at another workspace's data;
+ * - every table has Row Level Security on (closed to the Data API).
+ *
+ * tests/db/tenant-isolation.db.test.ts proves the same against the live DB.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const root = process.cwd();
+const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8");
+
+/** Tables that are not owned by a workspace. Workspace is the tenant itself. */
+const GLOBAL_MODELS = new Set(["User", "Plan", "PlanPrice", "Workspace"]);
+
+interface Model {
+  name: string;
+  body: string;
+}
+
+const models: Model[] = [
+  ...schema.matchAll(/^model (\w+) \{\n([\s\S]*?)^\}/gm),
+].map((m) => ({ name: m[1], body: m[2] }));
+const modelNames = new Set(models.map((m) => m.name));
+const tenantModels = models.filter((m) => !GLOBAL_MODELS.has(m.name));
+
+describe("tenant isolation in the schema", () => {
+  it("finds the models", () => {
+    expect(models.length).toBe(37);
+    expect(tenantModels.length).toBe(33);
+  });
+
+  it.each(tenantModels.map((m) => [m.name, m] as const))(
+    "%s has a required workspaceId linked to Workspace",
+    (_name, model) => {
+      // Required (no "?"); one-per-workspace tables add @unique.
+      expect(model.body).toMatch(
+        /^\s+workspaceId\s+String\s+(@unique\s+)?@db\.Uuid/m,
+      );
+      expect(model.body).toMatch(
+        /^\s+workspace\s+Workspace\s+@relation\(fields: \[workspaceId\], references: \[id\]/m,
+      );
+    },
+  );
+
+  // Every relation from a tenant model to another tenant model.
+  const tenantLinks = tenantModels.flatMap((model) =>
+    [...model.body.matchAll(/^\s+(\w+)\s+(\w+)\??\s+@relation\((.*)\)/gm)]
+      .filter(
+        ([, , target]) => modelNames.has(target) && !GLOBAL_MODELS.has(target),
+      )
+      .map(([, field, target, args]) => ({
+        model: model.name,
+        field,
+        target,
+        args,
+      })),
+  );
+
+  it("finds the tenant-to-tenant links", () => {
+    expect(tenantLinks.length).toBeGreaterThan(30);
+  });
+
+  // A composite foreign key needs a matching unique key on the target table.
+  const referenced = [...new Set(tenantLinks.map((l) => l.target))];
+  it.each(referenced)("%s declares @@unique([workspaceId, id])", (name) => {
+    const model = models.find((m) => m.name === name);
+    expect(model?.body).toContain("@@unique([workspaceId, id])");
+  });
+
+  it.each(
+    tenantLinks.map(
+      (l) => [`${l.model}.${l.field} -> ${l.target}`, l] as const,
+    ),
+  )("%s is a composite (workspaceId, ...) foreign key", (_label, link) => {
+    expect(link.args).toMatch(/fields: \[workspaceId, \w+\]/);
+    expect(link.args).toMatch(/references: \[workspaceId, id\]/);
+  });
+});
+
+describe("row level security in migrations", () => {
+  const migrationsDir = path.join(root, "prisma/migrations");
+  const sql = readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) =>
+      readFileSync(path.join(migrationsDir, d.name, "migration.sql"), "utf8"),
+    )
+    .join("\n");
+
+  const tables = [...sql.matchAll(/CREATE TABLE "(\w+)"/g)].map((m) => m[1]);
+
+  it("creates one table per model", () => {
+    expect(tables.length).toBe(models.length);
+  });
+
+  it.each(tables)("%s has RLS enabled", (table) => {
+    expect(sql).toContain(`ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY;`);
+  });
+});

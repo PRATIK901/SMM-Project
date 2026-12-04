@@ -14,6 +14,8 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
+    // Prisma 7 runs this only via `prisma db seed` (never automatically).
+    seed: "tsx prisma/seed.ts",
   },
   datasource: {
     // process.env (not env()) so `prisma generate` works before .env.local exists.

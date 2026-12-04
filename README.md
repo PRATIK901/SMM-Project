@@ -43,11 +43,15 @@ ESLint · Prettier.
 
    Put your database password into both connection strings.
 
-3. **Apply database migrations.** There are none yet, so this is a no-op until a later part adds models.
+3. **Apply database migrations and seed the plans.**
 
    ```bash
-   npm run db:migrate
+   npm run db:deploy
+   npm run db:seed
    ```
+
+   The plans in `src/config/plans.ts` are placeholders. Edit them, then run
+   `npm run db:seed` again (it updates existing plans).
 
 4. **Install Playwright's browser** (once, for e2e tests).
 
@@ -65,22 +69,25 @@ ESLint · Prettier.
 
 ## Scripts
 
-| Command                | What it does                                       |
-| ---------------------- | -------------------------------------------------- |
-| `npm run dev`          | Start the dev server                               |
-| `npm run build`        | Production build                                   |
-| `npm start`            | Run the production build                           |
-| `npm run lint`         | ESLint                                             |
-| `npm run typecheck`    | TypeScript (no emit)                               |
-| `npm run format`       | Format everything with Prettier                    |
-| `npm run format:check` | Check formatting                                   |
-| `npm test`             | Unit tests (Vitest)                                |
-| `npm run test:e2e`     | End-to-end tests (Playwright, starts a dev server) |
-| `npm run check`        | lint + typecheck + format check + unit tests       |
-| `npm run db:generate`  | Regenerate the Prisma client                       |
-| `npm run db:migrate`   | Create/apply a migration in development            |
-| `npm run db:deploy`    | Apply migrations in production                     |
-| `npm run db:studio`    | Open Prisma Studio                                 |
+| Command                    | What it does                                         |
+| -------------------------- | ---------------------------------------------------- |
+| `npm run dev`              | Start the dev server                                 |
+| `npm run build`            | Production build                                     |
+| `npm start`                | Run the production build                             |
+| `npm run lint`             | ESLint                                               |
+| `npm run typecheck`        | Generate Next.js route types, then TypeScript        |
+| `npm run format`           | Format everything with Prettier                      |
+| `npm run format:check`     | Check formatting                                     |
+| `npm test`                 | Unit tests (Vitest)                                  |
+| `npm run test:e2e`         | End-to-end tests (Playwright, starts a dev server)   |
+| `npm run check`            | lint + typecheck + format check + unit tests         |
+| `npm run db:generate`      | Regenerate the Prisma client                         |
+| `npm run db:migrate`       | Create/apply a migration in development              |
+| `npm run db:deploy`        | Apply migrations in production                       |
+| `npm run db:studio`        | Open Prisma Studio                                   |
+| `npm run db:seed`          | Upsert the plans from `src/config/plans.ts`          |
+| `npm run test:db`          | Tenant-isolation tests on the live DB (rolled back)  |
+| `npm run metrics:generate` | Regenerate the metric catalog from the reference doc |
 
 ## Folder structure
 

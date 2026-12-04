@@ -1,13 +1,24 @@
 // Prisma schema for Socialdesk.
 // Docs (v7): https://www.prisma.io/docs/orm/v7/prisma-schema/overview
 //
-// The connection URL is NOT set here. Prisma 7 reads it from prisma7.config.ts
-// (DIRECT_URL, for the CLI) and the app passes DATABASE_URL (pooled) to the
-// driver adapter at runtime (src/server/db.ts).
+// Source of truth for concepts: docs/reference/sprout-api-documentation.txt
+// (used only as a product/data-model spec). Comments starting with "Doc:" cite
+// the section a model or field comes from. Fields marked "App:" are not in
+// the doc and exist only for our own app logic (ids, timestamps, tenancy,
+// auth, billing, provider plumbing). See docs/DATA-MODEL.md.
 //
-// No models yet: the data model is added in a later part. Every tenant-owned
-// model must carry a workspaceId and be queried through a workspace-scoped
-// repository (see CLAUDE.md, rule 5).
+// TENANCY RULES (CLAUDE.md rule 5)
+// - Global tables (no workspace): User, Plan, PlanPrice. Workspace is the tenant.
+// - Every other table has a required `workspaceId`.
+// - Every reference from one tenant table to another uses a COMPOSITE foreign
+//   key (workspaceId, <id>) -> (workspaceId, id), so Postgres itself rejects a
+//   row that points at another workspace's data. That is why every tenant
+//   model declares @@unique([workspaceId, id]).
+// - Row Level Security is enabled on every table (no policies) in the
+//   migration SQL, so Supabase's Data API cannot read or write these tables
+//   with the publishable key. The app connects as `postgres` (bypasses RLS).
+//
+// TIME: every DateTime is stored as timestamptz in UTC.
 
 generator client {
   provider = "prisma-client"
@@ -16,4 +27,1158 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+/// Doc: "Post Types" and "Message Fields" network lists. Values follow the doc's
+/// API spellings (X is TWITTER, as in `network.eq(TWITTER, ...)` and the
+/// TWITTER_* post types; store networks follow their post_type prefixes).
+enum Network {
+  TWITTER
+  FACEBOOK
+  INSTAGRAM
+  LINKEDIN
+  YOUTUBE
+  PINTEREST
+  TIKTOK
+  GOOGLE_MY_BUSINESS
+  WHATSAPP
+  APPLE_APPSTORE
+  GOOGLE_PLAYSTORE
+  THREADS
+  BLUESKY
+}
+
+/// Doc: "Listening Endpoints" filter examples and "Listening Message Fields"
+/// (adds TUMBLR and WWW/"Web"; X data is not available for listening).
+enum ListeningNetwork {
+  FACEBOOK
+  INSTAGRAM
+  LINKEDIN
+  YOUTUBE
+  TIKTOK
+  BLUESKY
+  TUMBLR
+  WWW
+}
+
+/// Doc: "Post Types" table (post_type values), complete.
+enum PostType {
+  TWEET
+  RETWEET
+  RETWEET_COMMENT
+  TWITTER_DIRECT_MESSAGE
+  TWITTER_FOLLOWER_ALERT
+  FACEBOOK_POST
+  FBCR_COMMENT
+  FACEBOOK_AD
+  FACEBOOK_AD_COMMENT
+  FACEBOOK_MESSENGER_PM
+  FACEBOOK_RATING
+  INSTAGRAM_MEDIA
+  INSTAGRAM_MEDIA_CAPTION_MENTION
+  INSTAGRAM_PHOTO_TAG
+  INSTAGRAM_DIRECT_MESSAGE
+  INSTAGRAM_STORY
+  INSTAGRAM_STORY_MENTION
+  INSTAGRAM_COMMENT_MENTION
+  INSTAGRAM_GRAPH_COMMENT
+  FB_INSTAGRAM_AD_POST
+  FB_INSTAGRAM_AD_COMMENT
+  TIKTOK_VIDEO
+  TIKTOK_VIDEO_COMMENT
+  TIKTOK_AD
+  TIKTOK_AD_COMMENT
+  TIKTOK_POST_MENTION
+  TIKTOK_COMMENT_MENTION
+  PINTEREST_PIN
+  PINTEREST_REPIN
+  APPLE_APPSTORE_REVIEW
+  APPLE_APPSTORE_REVIEW_REPLY
+  BLUESKY_POST
+  GOOGLE_MY_BUSINESS_REVIEW
+  GOOGLE_MY_BUSINESS_REVIEW_REPLY
+  GOOGLE_MY_BUSINESS_POST
+  GOOGLE_PLAYSTORE_REVIEW
+  GOOGLE_PLAYSTORE_REVIEW_REPLY
+  LINKEDIN_COMPANY_COMMENT
+  LINKEDIN_COMPANY_UPDATE
+  LINKEDIN_PERSONAL_POST
+  THREADS_POST
+  THREADS_REPLY
+  WHATSAPP_DIRECT_MESSAGE
+  YOUTUBE_VIDEO
+  YOUTUBE_COMMENT
+  YOUTUBE_POST
+}
+
+/// Doc: content_category — "The hierarchy is album, video, photo, link, poll or text."
+enum ContentCategory {
+  ALBUM
+  VIDEO
+  PHOTO
+  LINK
+  POLL
+  TEXT
+}
+
+/// Doc: Customer Tags — type "LABEL or CAMPAIGN".
+enum TagType {
+  LABEL
+  CAMPAIGN
+}
+
+/// App: workspace roles (requested in the build prompt, not in the doc).
+enum MembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+/// App: state of our connection to a social profile.
+enum ConnectionStatus {
+  CONNECTED
+  NEEDS_REAUTH
+  DISCONNECTED
+}
+
+/// Doc: Media — media_type "Supported values are PHOTO, VIDEO, and DOCUMENT".
+enum MediaType {
+  PHOTO
+  VIDEO
+  DOCUMENT
+}
+
+/// Doc: delivery.type — "Only SCHEDULED is supported at this time".
+enum DeliveryType {
+  SCHEDULED
+}
+
+/// Doc: delivery_status PENDING. App: PUBLISHING, PUBLISHED, FAILED track our
+/// own publishing pipeline (the doc only ever shows PENDING).
+enum DeliveryStatus {
+  PENDING
+  PUBLISHING
+  PUBLISHED
+  FAILED
+}
+
+/// Doc: "Sprout Action(s) ... Reply, Tag, Complete and Like actions".
+enum MessageActionType {
+  REPLY
+  TAG
+  LIKE
+  COMPLETE
+}
+
+/// Doc: Cases — "Valid Types: GENERAL, SUPPORT, LEAD, QUESTION, FEEDBACK".
+enum CaseType {
+  GENERAL
+  SUPPORT
+  LEAD
+  QUESTION
+  FEEDBACK
+}
+
+/// Doc: Cases — "Valid Priorities: HIGH, LOW, CRITICAL, MEDIUM, UNDEFINED".
+enum CasePriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  UNDEFINED
+}
+
+/// Doc: Cases — "Valid Statuses: OPEN, ON_HOLD, CLOSED".
+enum CaseStatus {
+  OPEN
+  ON_HOLD
+  CLOSED
+}
+
+/// Doc: case_message_direction (RECEIVED shown; SENT per build prompt).
+enum CaseMessageDirection {
+  RECEIVED
+  SENT
+}
+
+/// Doc: Listening sentiment — positive, neutral, negative, unclassified.
+enum Sentiment {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+  UNCLASSIFIED
+}
+
+/// App (billing): currencies we price in.
+enum Currency {
+  INR
+  USD
+}
+
+/// App (billing).
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+/// App (billing).
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+// ============================================================================
+// Global tables (not workspace-scoped)
+// ============================================================================
+
+/// Doc: Customer Users (id, name, email). App: authUserId links to Supabase auth.
+model User {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// App: Supabase auth.users.id.
+  authUserId String   @unique @db.Uuid
+  name       String?
+  email      String   @unique
+  /// App: IANA zone for displaying times (null = use workspace/browser zone).
+  timezone   String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  memberships     Membership[]
+  mediaUploaded   MediaAsset[]
+  postsCreated    PublishingPost[] @relation("PostCreatedBy")
+  postsUpdated    PublishingPost[] @relation("PostUpdatedBy")
+  messagesSent    Message[]        @relation("MessageSentBy")
+  messageActions  MessageAction[]
+  casesCreated    Case[]           @relation("CaseCreatedBy")
+  casesAssignedBy Case[]           @relation("CaseAssignedBy")
+  caseAssignments CaseAssignee[]
+  caseTagUpdates  CaseTag[]
+  caseComments    CaseComment[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+/// App (billing): a sellable plan. Values are seeded from src/config/plans.ts.
+/// Limits: null = unlimited.
+model Plan {
+  id                        String   @id @default(uuid(7)) @db.Uuid
+  code                      String   @unique
+  name                      String
+  maxProfiles               Int?
+  maxUsers                  Int?
+  maxScheduledPostsPerMonth Int?
+  maxTopics                 Int?
+  createdAt                 DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime @updatedAt @db.Timestamptz(3)
+
+  prices        PlanPrice[]
+  workspaces    Workspace[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+/// App (billing): price per plan, currency and interval, in minor units
+/// (paise for INR, cents for USD).
+model PlanPrice {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  planId      String          @db.Uuid
+  currency    Currency
+  interval    BillingInterval
+  amountMinor Int
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, currency, interval])
+  @@map("plan_prices")
+}
+
+// ============================================================================
+// Tenancy and people
+// ============================================================================
+
+/// Doc: "customer" (Client endpoint: customer_id, name). The tenant.
+model Workspace {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  /// App: URL-safe unique identifier.
+  slug      String   @unique
+  /// App: default IANA time zone for reports and scheduling.
+  timezone  String   @default("UTC")
+  /// App: the plan currently in effect (Subscription holds billing state).
+  planId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  memberships            Membership[]
+  groups                 Group[]
+  teams                  Team[]
+  queues                 Queue[]
+  queueTeams             QueueTeam[]
+  tags                   Tag[]
+  tagGroups              TagGroup[]
+  socialProfiles         SocialProfile[]
+  socialProfileGroups    SocialProfileGroup[]
+  mediaAssets            MediaAsset[]
+  publishingPosts        PublishingPost[]
+  publishingPostProfiles PublishingPostProfile[]
+  publishingPostMedia    PublishingPostMedia[]
+  publishingPostTags     PublishingPostTag[]
+  postDeliveries         PostDelivery[]
+  messages               Message[]
+  messageActions         MessageAction[]
+  messageTags            MessageTag[]
+  cases                  Case[]
+  caseAssignees          CaseAssignee[]
+  caseMessages           CaseMessage[]
+  caseTags               CaseTag[]
+  caseComments           CaseComment[]
+  profileMetricsDaily    ProfileMetricDaily[]
+  postMetricsLifetime    PostMetricLifetime[]
+  topics                 Topic[]
+  themeGroups            ThemeGroup[]
+  themes                 Theme[]
+  listeningMessages      ListeningMessage[]
+  listeningMessageThemes ListeningMessageTheme[]
+  subscription           Subscription?
+  billingProfile         BillingProfile?
+  auditLogs              AuditLog[]
+
+  @@index([planId])
+  @@map("workspaces")
+}
+
+/// App: a user's role in a workspace.
+model Membership {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  workspaceId String         @db.Uuid
+  userId      String         @db.Uuid
+  role        MembershipRole
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@unique([workspaceId, id])
+  @@index([userId])
+  @@map("memberships")
+}
+
+/// Doc: Customer Groups (group_id, name).
+model Group {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  name        String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace       Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profiles        SocialProfileGroup[]
+  tags            TagGroup[]
+  topics          Topic[]
+  publishingPosts PublishingPost[]
+  cases           Case[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, name])
+  @@map("groups")
+}
+
+/// Doc: Customer Teams (id, name, description).
+model Team {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  queues    QueueTeam[]
+
+  @@unique([workspaceId, id])
+  @@map("teams")
+}
+
+/// Doc: Customer Case Queues (id, name, description, associated_teams).
+model Queue {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  teams     QueueTeam[]
+  cases     Case[]
+
+  @@unique([workspaceId, id])
+  @@map("queues")
+}
+
+/// Doc: queue.associated_teams.
+model QueueTeam {
+  workspaceId String @db.Uuid
+  queueId     String @db.Uuid
+  teamId      String @db.Uuid
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  queue     Queue     @relation(fields: [workspaceId, queueId], references: [workspaceId, id], onDelete: Cascade)
+  team      Team      @relation(fields: [workspaceId, teamId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([queueId, teamId])
+  @@index([workspaceId, teamId])
+  @@map("queue_teams")
+}
+
+/// Doc: Customer Tags (tag_id, any_group, active, text, type, groups).
+/// "active = false" means archived.
+model Tag {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  text        String
+  type        TagType
+  active      Boolean  @default(true)
+  anyGroup    Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace       Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  groups          TagGroup[]
+  publishingPosts PublishingPostTag[]
+  messages        MessageTag[]
+  cases           CaseTag[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, active])
+  @@map("tags")
+}
+
+/// Doc: tag.groups — groups a tag is available in (ignored when anyGroup).
+model TagGroup {
+  workspaceId String @db.Uuid
+  tagId       String @db.Uuid
+  groupId     String @db.Uuid
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tag       Tag       @relation(fields: [workspaceId, tagId], references: [workspaceId, id], onDelete: Cascade)
+  group     Group     @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([tagId, groupId])
+  @@index([workspaceId, groupId])
+  @@map("tag_groups")
+}
+
+// ============================================================================
+// Social profiles
+// ============================================================================
+
+/// Doc: Customer Profiles (customer_profile_id, network_type, name,
+/// native_name, native_id, groups, network_metadata).
+model SocialProfile {
+  id                       String           @id @default(uuid(7)) @db.Uuid
+  workspaceId              String           @db.Uuid
+  networkType              Network
+  name                     String
+  nativeName               String?
+  nativeId                 String
+  /// Doc: network_metadata.address (Google My Business, Yelp, Tripadvisor).
+  networkMetadataAddress   String?
+  /// Doc: network_metadata.store_code (Google My Business, Facebook locations).
+  networkMetadataStoreCode String?
+  /// App: our connection state.
+  connectionStatus         ConnectionStatus @default(CONNECTED)
+  /// App: which adapter in src/providers handles this profile (e.g. "demo").
+  providerKey              String
+  /// App: encrypted OAuth tokens for real providers (null for Demo).
+  accessTokenEncrypted     String?
+  refreshTokenEncrypted    String?
+  tokenExpiresAt           DateTime?        @db.Timestamptz(3)
+  /// App: last successful sync with the provider.
+  lastSyncedAt             DateTime?        @db.Timestamptz(3)
+  createdAt                DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime         @updatedAt @db.Timestamptz(3)
+
+  workspace              Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  groups                 SocialProfileGroup[]
+  publishingPostProfiles PublishingPostProfile[]
+  deliveries             PostDelivery[]
+  messages               Message[]
+  metricsDaily           ProfileMetricDaily[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, networkType, nativeId])
+  @@index([workspaceId, connectionStatus])
+  @@map("social_profiles")
+}
+
+/// Doc: profile.groups — "An array of group IDs this profile belongs to."
+model SocialProfileGroup {
+  workspaceId String @db.Uuid
+  profileId   String @db.Uuid
+  groupId     String @db.Uuid
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profile   SocialProfile @relation(fields: [workspaceId, profileId], references: [workspaceId, id], onDelete: Cascade)
+  group     Group         @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([profileId, groupId])
+  @@index([workspaceId, groupId])
+  @@map("social_profile_groups")
+}
+
+// ============================================================================
+// Media
+// ============================================================================
+
+/// Doc: Media Upload (media_id, content type, 50 MiB / multipart, expiration_time).
+model MediaAsset {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  workspaceId      String    @db.Uuid
+  /// App: object path in Supabase Storage.
+  storagePath      String
+  /// Doc: supported content types table.
+  contentType      String
+  sizeBytes        BigInt
+  originalFilename String?
+  mediaType        MediaType
+  /// Doc: expiration_time (provider uploads). Null for our own library.
+  expiresAt        DateTime? @db.Timestamptz(3)
+  uploadedById     String?   @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  workspace   Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploadedBy  User?                 @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  usedInPosts PublishingPostMedia[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+  @@map("media_assets")
+}
+
+// ============================================================================
+// Publishing
+// ============================================================================
+
+/// Doc: Publishing Post Endpoints (publishing_post_id, group_id,
+/// customer_profile_ids, is_draft, text, media, tag_ids, created_by,
+/// updated_by, created_time, updated_time).
+model PublishingPost {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  groupId     String   @db.Uuid
+  text        String?
+  isDraft     Boolean  @default(true)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace  Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  group      Group                   @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy  User?                   @relation("PostCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy  User?                   @relation("PostUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  profiles   PublishingPostProfile[]
+  media      PublishingPostMedia[]
+  tags       PublishingPostTag[]
+  deliveries PostDelivery[]
+  messages   Message[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, groupId])
+  @@map("publishing_posts")
+}
+
+/// Doc: customer_profile_ids — the profiles a post targets. Needed because
+/// deliveries exist only once a post has scheduled times ("delivery ... Only
+/// required for draft scheduled posts").
+model PublishingPostProfile {
+  workspaceId      String @db.Uuid
+  publishingPostId String @db.Uuid
+  profileId        String @db.Uuid
+
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  publishingPost PublishingPost @relation(fields: [workspaceId, publishingPostId], references: [workspaceId, id], onDelete: Cascade)
+  profile        SocialProfile  @relation(fields: [workspaceId, profileId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([publishingPostId, profileId])
+  @@index([workspaceId, profileId])
+  @@map("publishing_post_profiles")
+}
+
+/// Doc: media[] on a post — "The order of objects in this array determines the
+/// media order on the post", plus media.facebook.tracking.
+model PublishingPostMedia {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  workspaceId              String   @db.Uuid
+  publishingPostId         String   @db.Uuid
+  mediaAssetId             String   @db.Uuid
+  /// 0-based order on the post.
+  position                 Int
+  /// Doc: media.facebook.tracking.universal_video_id — max 255 characters.
+  facebookUniversalVideoId String?  @db.VarChar(255)
+  /// Doc: media.facebook.tracking.custom_labels — max 25 labels, each max 255
+  /// characters (enforced by a CHECK constraint in the migration).
+  facebookCustomLabels     String[]
+
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  publishingPost PublishingPost @relation(fields: [workspaceId, publishingPostId], references: [workspaceId, id], onDelete: Cascade)
+  mediaAsset     MediaAsset     @relation(fields: [workspaceId, mediaAssetId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([publishingPostId, position])
+  @@index([workspaceId, mediaAssetId])
+  @@map("publishing_post_media")
+}
+
+/// Doc: tag_ids on a publishing post.
+model PublishingPostTag {
+  workspaceId      String @db.Uuid
+  publishingPostId String @db.Uuid
+  tagId            String @db.Uuid
+
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  publishingPost PublishingPost @relation(fields: [workspaceId, publishingPostId], references: [workspaceId, id], onDelete: Cascade)
+  tag            Tag            @relation(fields: [workspaceId, tagId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([publishingPostId, tagId])
+  @@index([workspaceId, tagId])
+  @@map("publishing_post_tags")
+}
+
+/// Doc: "Draft Post Fan-out" — one delivery per profile per scheduled time
+/// (deliveries[]: type, delivery_status, scheduled_time).
+model PostDelivery {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  workspaceId        String         @db.Uuid
+  publishingPostId   String         @db.Uuid
+  profileId          String         @db.Uuid
+  type               DeliveryType   @default(SCHEDULED)
+  deliveryStatus     DeliveryStatus @default(PENDING)
+  /// Doc: UTC; "any seconds will be rounded down to the nearest minute"
+  /// (CHECK constraint in the migration; helper in src/lib/dates.ts).
+  scheduledTime      DateTime       @db.Timestamptz(3)
+  /// App: the Message created when this delivery was published.
+  publishedMessageId String?        @db.Uuid
+  /// App: last publishing error, if any.
+  errorMessage       String?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  publishingPost   PublishingPost @relation(fields: [workspaceId, publishingPostId], references: [workspaceId, id], onDelete: Cascade)
+  profile          SocialProfile  @relation(fields: [workspaceId, profileId], references: [workspaceId, id], onDelete: Cascade)
+  publishedMessage Message?       @relation("DeliveryPublishedMessage", fields: [workspaceId, publishedMessageId], references: [workspaceId, id], onDelete: NoAction)
+
+  @@unique([workspaceId, id])
+  @@unique([publishingPostId, profileId, scheduledTime])
+  @@index([workspaceId, scheduledTime])
+  @@index([workspaceId, deliveryStatus, scheduledTime])
+  @@index([workspaceId, profileId, scheduledTime])
+  @@map("post_deliveries")
+}
+
+// ============================================================================
+// Messages / inbox
+// ============================================================================
+
+/// Doc: Messages Endpoint + Message Fields. A message is anything published
+/// by or received by a profile; a post is a message published by the profile.
+model Message {
+  id                        String           @id @default(uuid(7)) @db.Uuid
+  workspaceId               String           @db.Uuid
+  /// Doc: customer_profile_id / profile_guid.
+  profileId                 String           @db.Uuid
+  /// Doc: guid — native ID prefixed with a source code.
+  guid                      String
+  network                   Network
+  postType                  PostType
+  /// Doc: post_category — unified, not network specific (values not enumerated in the doc).
+  postCategory              String?
+  contentCategory           ContentCategory?
+  text                      String?
+  title                     String?
+  permaLink                 String?
+  /// Doc: from.guid / from.name / from.screen_name / from.profile_picture.
+  fromGuid                  String?
+  fromName                  String?
+  fromScreenName            String?
+  fromProfilePicture        String?
+  /// Doc: created_time — publication time on the network (UTC).
+  createdTime               DateTime         @db.Timestamptz(3)
+  /// Doc: language_code — ISO 639-1, "un" if unknown.
+  languageCode              String?
+  /// Doc: visual_media (ARRAY<MAP>).
+  visualMedia               Json?
+  /// Doc: clickthrough_link (MAP: name, long, short).
+  clickthroughLink          Json?
+  /// Doc: hashtags (without "#").
+  hashtags                  String[]
+  /// Doc: review_ratings (ARRAY<MAP>).
+  reviewRatings             Json?
+  /// Doc: is_boosted (Facebook, TikTok).
+  isBoosted                 Boolean?
+  /// Doc: pinterest.board_name.
+  pinterestBoardName        String?
+  /// Doc: facebook.video_tracking_info (ARRAY<MAP>).
+  facebookVideoTrackingInfo Json?
+  /// Doc: parent message (replies/comments). Self reference.
+  parentMessageId           String?          @db.Uuid
+  /// Doc: publishing_post_id — set for messages sent via our publishing flow.
+  publishingPostId          String?          @db.Uuid
+  /// Doc: internal.sent_by — team member who sent it from the app.
+  sentById                  String?          @db.Uuid
+  /// App: when we stored / last updated it.
+  createdAt                 DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime         @updatedAt @db.Timestamptz(3)
+
+  workspace       Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profile         SocialProfile        @relation(fields: [workspaceId, profileId], references: [workspaceId, id], onDelete: Cascade)
+  parentMessage   Message?             @relation("MessageThread", fields: [workspaceId, parentMessageId], references: [workspaceId, id], onDelete: NoAction)
+  replies         Message[]            @relation("MessageThread")
+  publishingPost  PublishingPost?      @relation(fields: [workspaceId, publishingPostId], references: [workspaceId, id], onDelete: NoAction)
+  sentBy          User?                @relation("MessageSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  actions         MessageAction[]
+  tags            MessageTag[]
+  /// Doc: case_id — the case this message is attached to (via CaseMessage).
+  caseLink        CaseMessage?
+  lifetimeMetrics PostMetricLifetime[]
+  deliveries      PostDelivery[]       @relation("DeliveryPublishedMessage")
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, guid])
+  @@index([workspaceId, createdTime])
+  @@index([workspaceId, profileId, createdTime])
+  @@index([workspaceId, postType, createdTime])
+  @@index([workspaceId, languageCode])
+  @@index([workspaceId, fromGuid])
+  @@index([workspaceId, parentMessageId])
+  @@index([workspaceId, publishingPostId])
+  @@map("messages")
+}
+
+/// Doc: activity_metadata ("first of each Sprout Action(s) ... actor and
+/// timestamp") and action_last_update_time are computed from these rows.
+model MessageAction {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  workspaceId String            @db.Uuid
+  messageId   String            @db.Uuid
+  type        MessageActionType
+  actorId     String?           @db.Uuid
+  actionTime  DateTime          @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  message   Message   @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, actionTime])
+  @@index([messageId, type, actionTime])
+  @@map("message_actions")
+}
+
+/// Doc: internal.tags.id on messages; tag_id filter.
+model MessageTag {
+  workspaceId String   @db.Uuid
+  messageId   String   @db.Uuid
+  tagId       String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  message   Message   @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+  tag       Tag       @relation(fields: [workspaceId, tagId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([messageId, tagId])
+  @@index([workspaceId, tagId])
+  @@map("message_tags")
+}
+
+// ============================================================================
+// Cases
+// ============================================================================
+
+/// Doc: Cases Endpoints (case_id, type, group_id, priority, status, messages,
+/// created_by, created_time, updated_time, last_closed_time, queue_id,
+/// assigned_to, assigned_by, tags) and latest_activity_time filter.
+model Case {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  workspaceId        String       @db.Uuid
+  groupId            String?      @db.Uuid
+  /// Doc: "The type field may be null".
+  type               CaseType?
+  priority           CasePriority @default(UNDEFINED)
+  status             CaseStatus   @default(OPEN)
+  queueId            String?      @db.Uuid
+  /// Doc: assigned_by / created_by are URNs (users or automated rules). We
+  /// model users only; null = system/automation.
+  assignedById       String?      @db.Uuid
+  createdById        String?      @db.Uuid
+  createdTime        DateTime     @default(now()) @db.Timestamptz(3)
+  /// Doc: metadata updates only (assignee, status, ...), NOT new messages or
+  /// comments — so it is set by the service, not @updatedAt.
+  updatedTime        DateTime     @default(now()) @db.Timestamptz(3)
+  /// Doc: latest case update, internal comment or social message.
+  latestActivityTime DateTime     @default(now()) @db.Timestamptz(3)
+  lastClosedTime     DateTime?    @db.Timestamptz(3)
+
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  group      Group?         @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: NoAction)
+  queue      Queue?         @relation(fields: [workspaceId, queueId], references: [workspaceId, id], onDelete: NoAction)
+  assignedBy User?          @relation("CaseAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdBy  User?          @relation("CaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  assignees  CaseAssignee[]
+  messages   CaseMessage[]
+  tags       CaseTag[]
+  comments   CaseComment[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdTime])
+  @@index([workspaceId, updatedTime])
+  @@index([workspaceId, latestActivityTime])
+  @@index([workspaceId, status])
+  @@index([workspaceId, priority])
+  @@index([workspaceId, type])
+  @@index([workspaceId, queueId])
+  @@map("cases")
+}
+
+/// Doc: assigned_to (array of users).
+model CaseAssignee {
+  workspaceId String @db.Uuid
+  caseId      String @db.Uuid
+  userId      String @db.Uuid
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  case      Case      @relation(fields: [workspaceId, caseId], references: [workspaceId, id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, userId])
+  @@index([workspaceId, userId])
+  @@map("case_assignees")
+}
+
+/// Doc: case.messages[] (guid, msg_created_date, case_message_direction,
+/// is_anchor). messageId is unique: a message belongs to at most one case
+/// (this is the message's case_id).
+model CaseMessage {
+  workspaceId String               @db.Uuid
+  caseId      String               @db.Uuid
+  messageId   String               @db.Uuid
+  direction   CaseMessageDirection
+  isAnchor    Boolean              @default(false)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  case      Case      @relation(fields: [workspaceId, caseId], references: [workspaceId, id], onDelete: Cascade)
+  message   Message   @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([caseId, messageId])
+  /// A message belongs to at most one case.
+  @@unique([workspaceId, messageId])
+  @@index([workspaceId, caseId])
+  @@map("case_messages")
+}
+
+/// Doc: case.tags[] (tag_id, updated_by, updated_time).
+model CaseTag {
+  workspaceId String   @db.Uuid
+  caseId      String   @db.Uuid
+  tagId       String   @db.Uuid
+  updatedById String?  @db.Uuid
+  updatedTime DateTime @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  case      Case      @relation(fields: [workspaceId, caseId], references: [workspaceId, id], onDelete: Cascade)
+  tag       Tag       @relation(fields: [workspaceId, tagId], references: [workspaceId, id], onDelete: Cascade)
+  updatedBy User?     @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@id([caseId, tagId])
+  @@index([workspaceId, tagId])
+  @@map("case_tags")
+}
+
+/// Doc: "internal comments" count as case activity. Body/author are App fields.
+model CaseComment {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  caseId      String   @db.Uuid
+  authorId    String?  @db.Uuid
+  body        String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  case      Case      @relation(fields: [workspaceId, caseId], references: [workspaceId, id], onDelete: Cascade)
+  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, caseId, createdAt])
+  @@map("case_comments")
+}
+
+// ============================================================================
+// Analytics
+// ============================================================================
+
+/// Doc: Owned Profile Analytics — dimensions reporting_period.by(day) and
+/// customer_profile_id; metrics keyed by the doc's exact keys
+/// (see src/lib/metrics/catalog.ts). The day is in the network's own time
+/// zone (doc: "Profile Time Zone").
+model ProfileMetricDaily {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  profileId   String   @db.Uuid
+  date        DateTime @db.Date
+  metrics     Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profile   SocialProfile @relation(fields: [workspaceId, profileId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([profileId, date])
+  @@index([workspaceId, date])
+  @@map("profile_metrics_daily")
+}
+
+/// Doc: Post Analytics — lifetime.* metrics per post, keyed by the doc's
+/// exact keys. One row per capture (history of snapshots).
+model PostMetricLifetime {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  messageId   String   @db.Uuid
+  metrics     Json
+  capturedAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  message   Message   @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([messageId, capturedAt])
+  @@index([workspaceId, capturedAt])
+  @@map("post_metrics_lifetime")
+}
+
+// ============================================================================
+// Listening
+// ============================================================================
+
+/// Doc: Customer Topics (id, name, topic_type, description, group_id,
+/// theme_groups, availability_time). Query definition fields are App fields
+/// (requested in the build prompt; the doc does not define a query format).
+model Topic {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  workspaceId      String    @db.Uuid
+  groupId          String    @db.Uuid
+  name             String
+  /// Doc: topic_type (examples: BRAND_HEALTH, INDUSTRY_INSIGHTS; not a closed list).
+  topicType        String
+  description      String?
+  keywords         String[]
+  includeTerms     String[]
+  excludeTerms     String[]
+  /// Doc: how far back data is available.
+  availabilityTime DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  group       Group              @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: Cascade)
+  themeGroups ThemeGroup[]
+  messages    ListeningMessage[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, groupId])
+  @@map("topics")
+}
+
+/// Doc: theme_groups (name, themes).
+model ThemeGroup {
+  id          String @id @default(uuid(7)) @db.Uuid
+  workspaceId String @db.Uuid
+  topicId     String @db.Uuid
+  name        String
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  topic     Topic     @relation(fields: [workspaceId, topicId], references: [workspaceId, id], onDelete: Cascade)
+  themes    Theme[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, topicId])
+  @@map("theme_groups")
+}
+
+/// Doc: theme_groups.themes (id, name).
+model Theme {
+  id           String @id @default(uuid(7)) @db.Uuid
+  workspaceId  String @db.Uuid
+  themeGroupId String @db.Uuid
+  name         String
+
+  workspace  Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  themeGroup ThemeGroup              @relation(fields: [workspaceId, themeGroupId], references: [workspaceId, id], onDelete: Cascade)
+  messages   ListeningMessageTheme[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, themeGroupId])
+  @@map("themes")
+}
+
+/// Doc: Topic Messages + Listening Message Fields. Engagement columns use the
+/// doc's Topic Metrics keys (engagements, likes, replies, shares_count,
+/// quote_count, reshare_count, repost_count, impressions).
+model ListeningMessage {
+  id                  String           @id @default(uuid(7)) @db.Uuid
+  workspaceId         String           @db.Uuid
+  topicId             String           @db.Uuid
+  guid                String
+  network             ListeningNetwork
+  contentCategory     ContentCategory?
+  createdTime         DateTime         @db.Timestamptz(3)
+  text                String?
+  title               String?
+  permaLink           String?
+  profileGuid         String?
+  fromGuid            String?
+  fromName            String?
+  fromScreenName      String?
+  fromProfilePicture  String?
+  fromProfileUrl      String?
+  fromFollowersCount  Int?
+  hashtags            String[]
+  visualMedia         Json?
+  sentiment           Sentiment?
+  /// Doc: between 1 and -1.
+  sentimentRaw        Float?
+  language            String?
+  locationCity        String?
+  locationProvince    String?
+  locationCountry     String?
+  sourceName          String?
+  sourceUrl           String?
+  /// Doc: parent_message_id — native id of the parent (may not be stored here).
+  parentMessageId     String?
+  explicitLabel       Boolean?
+  explicitProbability Float?
+  mentions            String[]
+  emoticons           String[]
+  keywords            String[]
+  relatedWords        String[]
+  engagements         Int?
+  likes               Int?
+  replies             Int?
+  sharesCount         Int?
+  quoteCount          Int?
+  reshareCount        Int?
+  repostCount         Int?
+  impressions         Int?
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  topic     Topic                   @relation(fields: [workspaceId, topicId], references: [workspaceId, id], onDelete: Cascade)
+  /// Doc: document.theme_ids.
+  themes    ListeningMessageTheme[]
+
+  @@unique([workspaceId, id])
+  @@unique([topicId, guid])
+  @@index([workspaceId, topicId, createdTime])
+  @@index([topicId, network, createdTime])
+  @@index([topicId, sentiment, createdTime])
+  @@map("listening_messages")
+}
+
+/// Doc: document.theme_ids.
+model ListeningMessageTheme {
+  workspaceId        String @db.Uuid
+  listeningMessageId String @db.Uuid
+  themeId            String @db.Uuid
+
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  listeningMessage ListeningMessage @relation(fields: [workspaceId, listeningMessageId], references: [workspaceId, id], onDelete: Cascade)
+  theme            Theme            @relation(fields: [workspaceId, themeId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([listeningMessageId, themeId])
+  @@index([workspaceId, themeId])
+  @@map("listening_message_themes")
+}
+
+// ============================================================================
+// Billing (no payment provider yet)
+// ============================================================================
+
+/// App: billing state for a workspace (one per workspace).
+model Subscription {
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  workspaceId            String             @unique @db.Uuid
+  planId                 String             @db.Uuid
+  status                 SubscriptionStatus
+  trialEndsAt            DateTime?          @db.Timestamptz(3)
+  currentPeriodEnd       DateTime?          @db.Timestamptz(3)
+  /// Payment provider name, once one is chosen. Null for now.
+  provider               String?
+  providerCustomerId     String?
+  providerSubscriptionId String?
+  createdAt              DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  plan      Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([planId])
+  @@map("subscriptions")
+}
+
+/// App: invoice details. Tax id is free text (no validation rules).
+model BillingProfile {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  workspaceId  String   @unique @db.Uuid
+  legalName    String
+  addressLine1 String
+  addressLine2 String?
+  city         String?
+  state        String?
+  postalCode   String?
+  country      String
+  taxId        String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("billing_profiles")
+}
+
+// ============================================================================
+// Platform
+// ============================================================================
+
+/// App: who did what, when.
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @db.Uuid
+  actorId     String?  @db.Uuid
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, entityType, entityId])
+  @@map("audit_logs")
 }
