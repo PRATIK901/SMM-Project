@@ -20,6 +20,9 @@ const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8");
 /** Tables that are not owned by a workspace. Workspace is the tenant itself. */
 const GLOBAL_MODELS = new Set(["User", "Plan", "PlanPrice", "Workspace"]);
 
+/** Tenant tables whose workspaceId may be NULL (see docs/DATA-MODEL.md). */
+const OPTIONAL_WORKSPACE_MODELS = new Set(["AuditLog"]);
+
 interface Model {
   name: string;
   body: string;
@@ -32,6 +35,13 @@ const modelNames = new Set(models.map((m) => m.name));
 const tenantModels = models.filter((m) => !GLOBAL_MODELS.has(m.name));
 
 describe("tenant isolation in the schema", () => {
+  it("only AuditLog may have a NULL workspaceId", () => {
+    const nullable = tenantModels
+      .filter((m) => /^\s+workspaceId\s+String\?/m.test(m.body))
+      .map((m) => m.name);
+    expect(nullable).toEqual([...OPTIONAL_WORKSPACE_MODELS]);
+  });
+
   it("finds the models", () => {
     expect(models.length).toBe(37);
     expect(tenantModels.length).toBe(33);
@@ -40,12 +50,20 @@ describe("tenant isolation in the schema", () => {
   it.each(tenantModels.map((m) => [m.name, m] as const))(
     "%s has a required workspaceId linked to Workspace",
     (_name, model) => {
-      // Required (no "?"); one-per-workspace tables add @unique.
+      // Required (no "?"); one-per-workspace tables add @unique. The only
+      // exception is AuditLog: account-level events have no workspace.
+      const optional = OPTIONAL_WORKSPACE_MODELS.has(model.name) ? "\\??" : "";
       expect(model.body).toMatch(
-        /^\s+workspaceId\s+String\s+(@unique\s+)?@db\.Uuid/m,
+        new RegExp(
+          `^\\s+workspaceId\\s+String${optional}\\s+(@unique\\s+)?@db\\.Uuid`,
+          "m",
+        ),
       );
       expect(model.body).toMatch(
-        /^\s+workspace\s+Workspace\s+@relation\(fields: \[workspaceId\], references: \[id\]/m,
+        new RegExp(
+          `^\\s+workspace\\s+Workspace${optional}\\s+@relation\\(fields: \\[workspaceId\\], references: \\[id\\]`,
+          "m",
+        ),
       );
     },
   );

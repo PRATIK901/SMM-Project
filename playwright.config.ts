@@ -9,7 +9,12 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Deletes the accounts the auth tests create (see tests/e2e/test-users.ts).
+  globalTeardown: "./tests/e2e/global-teardown.ts",
   fullyParallel: true,
+  // The dev server compiles each page on first visit, which can take ~20s.
+  timeout: process.env.PLAYWRIGHT_BASE_URL ? 30_000 : 60_000,
+  expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",

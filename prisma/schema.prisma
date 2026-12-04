@@ -1165,9 +1165,12 @@ model BillingProfile {
 // ============================================================================
 
 /// App: who did what, when.
+/// workspaceId is NULL only for account-level events that happen outside any
+/// workspace (auth.sign_up, auth.sign_in). Workspace audit views always filter
+/// by workspaceId, so those rows never appear in a workspace's log.
 model AuditLog {
   id          String   @id @default(uuid(7)) @db.Uuid
-  workspaceId String   @db.Uuid
+  workspaceId String?  @db.Uuid
   actorId     String?  @db.Uuid
   action      String
   entityType  String
@@ -1175,10 +1178,11 @@ model AuditLog {
   metadata    Json?
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?      @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([workspaceId, createdAt])
   @@index([workspaceId, entityType, entityId])
+  @@index([actorId, createdAt])
   @@map("audit_logs")
 }

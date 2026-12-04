@@ -59,3 +59,6 @@ export const PLANS: readonly PlanDefinition[] = [
 
 /** Plan assigned to new workspaces. Must be one of the codes above. */
 export const DEFAULT_PLAN_CODE = "FREE";
+
+/** Length of the free trial a new workspace starts with (Part 3 prompt). */
+export const TRIAL_DAYS = 14;

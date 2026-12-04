@@ -53,13 +53,34 @@ ESLint · Prettier.
    The plans in `src/config/plans.ts` are placeholders. Edit them, then run
    `npm run db:seed` again (it updates existing plans).
 
-4. **Install Playwright's browser** (once, for e2e tests).
+4. **Configure Supabase Auth** (Dashboard → Authentication).
+
+   - **URL Configuration:** set **Site URL** to `http://localhost:3000` and add
+     `http://localhost:3000/auth/callback` to **Redirect URLs** (add your
+     production URL and `https://<your-domain>/auth/callback` when you deploy).
+     Supabase only sends users back to URLs on this list.
+   - **Providers → Email:** set the minimum password length to **8** (the app
+     enforces 8 as well). "Confirm email" can be on or off; the app handles
+     both.
+   - **Providers → Google** (optional, for "Continue with Google"): create an
+     OAuth client in Google Cloud (Web application). Under _Authorized redirect
+     URIs_ add the callback URL shown on Supabase's Google provider page
+     (`https://<project-ref>.supabase.co/auth/v1/callback`), then paste the
+     client ID and secret into Supabase.
+   - **Email templates (optional):** the default templates work if users open
+     links in the same browser. For links that work in any browser, point the
+     "Confirm signup" and "Reset password" templates at
+     `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email&next=/onboarding`
+     and
+     `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`.
+
+5. **Install Playwright's browser** (once, for e2e tests).
 
    ```bash
    npx playwright install chromium
    ```
 
-5. **Run the app.**
+6. **Run the app.**
 
    ```bash
    npm run dev
