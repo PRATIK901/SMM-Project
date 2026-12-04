@@ -1,49 +1,53 @@
-import Image from "next/image";
-import Link from "next/link";
+import { cookies } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 
-import { SignOutButton } from "@/components/app/sign-out-button";
-import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
-import { APP_NAME, LOGO_PATH } from "@/config/brand";
+import { AppSidebar } from "@/components/app/app-sidebar";
+import { TopBar } from "@/components/app/top-bar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { requireWorkspacePage } from "@/server/auth/responses";
 
-/** Reads the session, so it streams in behind a Suspense boundary. */
-async function WorkspaceBar() {
-  const { user, workspace, memberships } = await requireWorkspacePage();
+/** shadcn's sidebar remembers open/collapsed in this cookie. */
+const SIDEBAR_COOKIE = "sidebar_state";
+
+/** Reads the session and cookies, so it streams in behind Suspense. */
+async function AppShell({ children }: { children: ReactNode }) {
+  const { user, workspace, role, memberships } = await requireWorkspacePage();
+  const defaultOpen = (await cookies()).get(SIDEBAR_COOKIE)?.value !== "false";
+
   return (
-    <div className="flex items-center gap-3">
-      <WorkspaceSwitcher
-        current={{ id: workspace.id, name: workspace.name }}
-        workspaces={memberships.map((m) => ({
-          id: m.workspace.id,
-          name: m.workspace.name,
-        }))}
-      />
-      <span className="hidden text-sm text-muted-foreground sm:inline">
-        {user.email}
-      </span>
-      <SignOutButton />
+    <SidebarProvider defaultOpen={defaultOpen}>
+      <AppSidebar role={role} />
+      <SidebarInset>
+        <TopBar
+          user={{ name: user.name, email: user.email }}
+          role={role}
+          current={{ id: workspace.id, name: workspace.name }}
+          workspaces={memberships.map((m) => ({
+            id: m.workspace.id,
+            name: m.workspace.name,
+          }))}
+        />
+        <div className="flex flex-1 flex-col p-4 md:p-6">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+function ShellFallback() {
+  return (
+    <div className="flex flex-1">
+      <div className="hidden w-64 border-r bg-sidebar md:block" />
+      <div className="flex flex-1 flex-col">
+        <div className="h-14 border-b" />
+      </div>
     </div>
   );
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="flex h-14 items-center justify-between border-b px-4">
-        <Link href="/app" className="flex items-center gap-2 font-semibold">
-          <Image src={LOGO_PATH} alt="" width={24} height={24} />
-          {APP_NAME}
-        </Link>
-        <Suspense
-          fallback={
-            <div className="h-8 w-48 animate-pulse rounded-lg bg-muted" />
-          }
-        >
-          <WorkspaceBar />
-        </Suspense>
-      </header>
-      <main className="flex flex-1 flex-col p-6">{children}</main>
-    </div>
+    <Suspense fallback={<ShellFallback />}>
+      <AppShell>{children}</AppShell>
+    </Suspense>
   );
 }

@@ -88,6 +88,14 @@ ESLint · Prettier.
 
    Open http://localhost:3000.
 
+### Email (not set up yet)
+
+The app sends no email of its own yet. Invitations show a link to copy
+(Settings → Users). To add an email provider, implement `sendEmail()` in
+`src/server/email/send-email.ts` (marked `TODO(email)`) and add its key to
+`src/server/env.ts` and `.env.example`. Supabase still sends its own auth
+emails (confirmation, password reset).
+
 ## Scripts
 
 | Command                    | What it does                                         |

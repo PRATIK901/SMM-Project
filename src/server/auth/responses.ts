@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 
+import { can, type Permission } from "@/lib/auth/permissions";
 import type { Role } from "@/lib/auth/roles";
 import { LOGIN_PATH, ONBOARDING_PATH } from "@/lib/auth/redirects";
 
@@ -27,6 +28,18 @@ export async function requireWorkspacePage(
     }
     throw error;
   }
+}
+
+/**
+ * For pages that need a permission: the workspace context plus whether the
+ * user's role allows `permission`. Pages render a "no access" notice when
+ * `allowed` is false and must not load the protected data.
+ */
+export async function requirePagePermission(
+  permission: Permission,
+): Promise<WorkspaceContext & { allowed: boolean }> {
+  const ctx = await requireWorkspacePage();
+  return { ...ctx, allowed: can(ctx.role, permission) };
 }
 
 /** For Route Handlers: turns an AccessError into a JSON 401/403 response. */

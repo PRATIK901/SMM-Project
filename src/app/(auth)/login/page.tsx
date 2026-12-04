@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AuthCard, OrDivider } from "@/components/auth/auth-card";
+import { AuthSwitchLink } from "@/components/auth/auth-switch-link";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { LoginForm } from "@/components/auth/login-form";
 import { LOGIN_ERROR_MESSAGES } from "@/lib/auth/errors";
@@ -45,12 +46,18 @@ export default function LoginPage(props: PageProps<"/login">) {
       footer={
         <>
           No account yet?&nbsp;
-          <Link
-            href="/signup"
-            className="text-foreground underline underline-offset-4"
+          <Suspense
+            fallback={
+              <Link
+                href="/signup"
+                className="text-foreground underline underline-offset-4"
+              >
+                Sign up
+              </Link>
+            }
           >
-            Sign up
-          </Link>
+            <AuthSwitchLink href="/signup">Sign up</AuthSwitchLink>
+          </Suspense>
         </>
       }
     >

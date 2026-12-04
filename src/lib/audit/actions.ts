@@ -1,0 +1,41 @@
+/**
+ * Every action written to the audit log, with the label shown on the Audit
+ * log page. Safe for client and server.
+ */
+export const AUDIT_ACTION_LABELS = {
+  "auth.sign_up": "Signed up",
+  "auth.sign_in": "Signed in",
+  "workspace.created": "Created the workspace",
+  "workspace.updated": "Updated workspace settings",
+  "invitation.created": "Invited a user",
+  "invitation.renewed": "Renewed an invitation link",
+  "invitation.revoked": "Revoked an invitation",
+  "invitation.accepted": "Joined via invitation",
+  "member.role_changed": "Changed a member's role",
+  "member.removed": "Removed a member",
+  "member.left": "Left the workspace",
+  "group.created": "Created a group",
+  "group.renamed": "Renamed a group",
+  "group.deleted": "Deleted a group",
+  "group.profiles_updated": "Changed a group's profiles",
+  "tag.created": "Created a tag",
+  "tag.updated": "Edited a tag",
+  "tag.archived": "Archived a tag",
+  "tag.restored": "Restored a tag",
+  "tag.deleted": "Deleted a tag",
+  "team.created": "Created a team",
+  "team.updated": "Edited a team",
+  "team.deleted": "Deleted a team",
+  "team.members_updated": "Changed a team's members",
+  "queue.created": "Created a queue",
+  "queue.updated": "Edited a queue",
+  "queue.deleted": "Deleted a queue",
+} as const;
+
+export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;
+
+export function auditActionLabel(action: string): string {
+  return action in AUDIT_ACTION_LABELS
+    ? AUDIT_ACTION_LABELS[action as AuditAction]
+    : action;
+}

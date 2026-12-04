@@ -27,3 +27,15 @@ export async function isSlugTaken(slug: string, db?: Db): Promise<boolean> {
   });
   return found !== null;
 }
+
+export async function updateWorkspaceSettings(
+  workspaceId: string,
+  input: { name: string; timezone: string },
+  db?: Db,
+) {
+  return resolveDb(db).workspace.update({
+    where: { id: workspaceId },
+    data: input,
+    select: { id: true, name: true, timezone: true },
+  });
+}

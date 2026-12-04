@@ -5,15 +5,18 @@ The only place that queries the database through Prisma (`getDb()` from
 `workspaceId` and filters by it, and has a test proving it cannot read or write
 another workspace's rows (CLAUDE.md, rule 5).
 
-| File               | Scope                                                                |
-| ------------------ | -------------------------------------------------------------------- |
-| `users.ts`         | Global: User rows keyed by Supabase auth user id                     |
-| `memberships.ts`   | `(workspaceId, userId)`; a user's own memberships for the switcher   |
-| `workspaces.ts`    | Creates a tenant; reads one workspace by id                          |
-| `plans.ts`         | Global reference data                                                |
-| `subscriptions.ts` | By `workspaceId`                                                     |
-| `audit-logs.ts`    | Writes entries; lists one workspace's log (never account-level rows) |
+| File                                                                  | Scope                                                                                                                                           |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users.ts`                                                            | Global: User rows keyed by Supabase auth user id                                                                                                |
+| `memberships.ts`                                                      | `(workspaceId, userId)`; a user's own memberships for the switcher                                                                              |
+| `invitations.ts`                                                      | By `workspaceId`; the one global lookup is by token hash (the secret token is the scope)                                                        |
+| `workspaces.ts`                                                       | Creates a tenant; reads one workspace by id                                                                                                     |
+| `plans.ts`                                                            | Global reference data                                                                                                                           |
+| `subscriptions.ts`                                                    | By `workspaceId`                                                                                                                                |
+| `audit-logs.ts`                                                       | Writes entries; lists one workspace's log (never account-level rows)                                                                            |
+| `groups.ts`, `tags.ts`, `teams.ts`, `queues.ts`, `social-profiles.ts` | By `workspaceId`; updates and deletes use `updateMany`/`deleteMany` with the workspace in the filter, so another workspace's id matches nothing |
 
 Every function takes an optional `db` (a Prisma transaction) as its last
 argument, so services can combine several calls in one transaction.
-Cross-workspace tests: `tests/db/repositories.db.test.ts`.
+Cross-workspace tests: `tests/db/repositories.db.test.ts` and
+`tests/db/settings.db.test.ts`.

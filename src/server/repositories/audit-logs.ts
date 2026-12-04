@@ -1,10 +1,11 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
+import type { AuditAction } from "@/lib/audit/actions";
 
 import { type Db, resolveDb } from "./db";
 
-export type AuditAction = "auth.sign_up" | "auth.sign_in" | "workspace.created";
+export type { AuditAction };
 
 export interface AuditEntry {
   /** Null only for account-level events outside any workspace. */
@@ -30,15 +31,29 @@ export async function recordAuditLog(entry: AuditEntry, db?: Db) {
   });
 }
 
-/** A workspace's audit log. Never includes account-level (null) rows. */
+/**
+ * A workspace's audit log, newest first. Never includes account-level (null)
+ * rows. `before` pages backwards: pass the last row's createdAt and id.
+ */
 export async function listAuditLogs(
   workspaceId: string,
-  options: { take?: number } = {},
+  options: { take?: number; before?: { createdAt: Date; id: string } } = {},
   db?: Db,
 ) {
+  const { before } = options;
   return resolveDb(db).auditLog.findMany({
-    where: { workspaceId },
-    orderBy: { createdAt: "desc" },
+    where: {
+      workspaceId,
+      ...(before
+        ? {
+            OR: [
+              { createdAt: { lt: before.createdAt } },
+              { createdAt: before.createdAt, id: { lt: before.id } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: options.take ?? 50,
     select: {
       id: true,
@@ -46,7 +61,9 @@ export async function listAuditLogs(
       entityType: true,
       entityId: true,
       actorId: true,
+      metadata: true,
       createdAt: true,
+      actor: { select: { name: true, email: true } },
     },
   });
 }

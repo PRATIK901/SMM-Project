@@ -43,8 +43,8 @@ describe("tenant isolation in the schema", () => {
   });
 
   it("finds the models", () => {
-    expect(models.length).toBe(37);
-    expect(tenantModels.length).toBe(33);
+    expect(models.length).toBe(39);
+    expect(tenantModels.length).toBe(35);
   });
 
   it.each(tenantModels.map((m) => [m.name, m] as const))(
@@ -86,21 +86,21 @@ describe("tenant isolation in the schema", () => {
     expect(tenantLinks.length).toBeGreaterThan(30);
   });
 
-  // A composite foreign key needs a matching unique key on the target table.
-  const referenced = [...new Set(tenantLinks.map((l) => l.target))];
-  it.each(referenced)("%s declares @@unique([workspaceId, id])", (name) => {
-    const model = models.find((m) => m.name === name);
-    expect(model?.body).toContain("@@unique([workspaceId, id])");
-  });
-
   it.each(
     tenantLinks.map(
       (l) => [`${l.model}.${l.field} -> ${l.target}`, l] as const,
     ),
-  )("%s is a composite (workspaceId, ...) foreign key", (_label, link) => {
-    expect(link.args).toMatch(/fields: \[workspaceId, \w+\]/);
-    expect(link.args).toMatch(/references: \[workspaceId, id\]/);
-  });
+  )(
+    "%s is a composite (workspaceId, ...) foreign key onto a unique key",
+    (_label, link) => {
+      expect(link.args).toMatch(/fields: \[workspaceId, \w+\]/);
+      const refs = /references: \[(workspaceId, \w+)\]/.exec(link.args);
+      expect(refs, "references must start with workspaceId").not.toBeNull();
+      // Postgres needs a matching unique key on the target table.
+      const target = models.find((m) => m.name === link.target);
+      expect(target?.body).toContain(`@@unique([${refs?.[1]}])`);
+    },
+  );
 });
 
 describe("row level security in migrations", () => {

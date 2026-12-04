@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { authErrorMessage } from "@/lib/auth/errors";
 import {
   LOGIN_PATH,
+  loginUrlWithNext,
   ONBOARDING_PATH,
   safeNextPath,
 } from "@/lib/auth/redirects";
@@ -56,7 +57,15 @@ export async function signIn(
 export type SignUpResult =
   FormResult<SignupInput> | { ok: true; checkEmail: true };
 
-export async function signUp(input: SignupInput): Promise<SignUpResult> {
+/**
+ * `next`: where to go after sign-up instead of onboarding, e.g. an invitation
+ * link (invited users join a workspace and skip onboarding).
+ */
+export async function signUp(
+  input: SignupInput,
+  next?: string | null,
+): Promise<SignUpResult> {
+  const target = next ? safeNextPath(next) : ONBOARDING_PATH;
   const parsed = signupSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
@@ -67,7 +76,7 @@ export async function signUp(input: SignupInput): Promise<SignUpResult> {
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      emailRedirectTo: await callbackUrl(ONBOARDING_PATH),
+      emailRedirectTo: await callbackUrl(target),
       data: { full_name: parsed.data.name },
     },
   });
@@ -87,7 +96,7 @@ export async function signUp(input: SignupInput): Promise<SignUpResult> {
   }
 
   await syncUser(identity);
-  redirect(ONBOARDING_PATH);
+  redirect(target);
 }
 
 export async function signInWithGoogle(next?: string | null) {
@@ -149,9 +158,15 @@ export async function updatePassword(
   redirect("/app");
 }
 
-export async function signOut() {
+/** Logs out; with `next`, the login page returns there afterwards. */
+export async function signOut(next?: unknown) {
   const supabase = await createClient();
   await supabase.auth.signOut();
   await clearWorkspaceCookie();
-  redirect(LOGIN_PATH);
+  // Only a string counts: a <form action> would pass FormData here.
+  redirect(
+    typeof next === "string" && next
+      ? loginUrlWithNext(safeNextPath(next))
+      : LOGIN_PATH,
+  );
 }

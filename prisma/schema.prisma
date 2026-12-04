@@ -262,6 +262,8 @@ model User {
   caseTagUpdates  CaseTag[]
   caseComments    CaseComment[]
   auditLogs       AuditLog[]
+  invitationsSent Invitation[]     @relation("InvitationInvitedBy")
+  invitationsUsed Invitation[]     @relation("InvitationAcceptedBy")
 
   @@map("users")
 }
@@ -323,6 +325,8 @@ model Workspace {
   plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
 
   memberships            Membership[]
+  invitations            Invitation[]
+  teamMembers            TeamMember[]
   groups                 Group[]
   teams                  Team[]
   queues                 Queue[]
@@ -369,13 +373,42 @@ model Membership {
   createdAt   DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teams     TeamMember[]
 
   @@unique([workspaceId, userId])
   @@unique([workspaceId, id])
   @@index([userId])
   @@map("memberships")
+}
+
+/// App (Part 4): an invitation to join a workspace with a role. Only a
+/// SHA-256 hash of the token is stored; the link is shown once when created.
+/// Pending = not accepted, not revoked and expiresAt in the future.
+model Invitation {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  workspaceId  String         @db.Uuid
+  /// Lower-cased. Only this address can accept.
+  email        String
+  role         MembershipRole
+  tokenHash    String         @unique
+  expiresAt    DateTime       @db.Timestamptz(3)
+  invitedById  String?        @db.Uuid
+  acceptedAt   DateTime?      @db.Timestamptz(3)
+  acceptedById String?        @db.Uuid
+  revokedAt    DateTime?      @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy  User?     @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedBy User?     @relation("InvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+  @@index([email])
+  @@map("invitations")
 }
 
 /// Doc: Customer Groups (group_id, name).
@@ -407,11 +440,30 @@ model Team {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
-  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   queues    QueueTeam[]
+  members   TeamMember[]
 
   @@unique([workspaceId, id])
   @@map("teams")
+}
+
+/// App (Part 4 prompt: "add users to teams"; the doc's teams have no member
+/// list). Points at the user's Membership, so only workspace members can be
+/// on a team, and removing a member removes them from every team.
+model TeamMember {
+  workspaceId String   @db.Uuid
+  teamId      String   @db.Uuid
+  userId      String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  team       Team       @relation(fields: [workspaceId, teamId], references: [workspaceId, id], onDelete: Cascade)
+  membership Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([workspaceId, userId])
+  @@map("team_members")
 }
 
 /// Doc: Customer Case Queues (id, name, description, associated_teams).

@@ -18,7 +18,7 @@ import {
   signupSchema,
 } from "@/lib/auth/schemas";
 
-export function SignupForm() {
+export function SignupForm({ next }: { next?: string | null }) {
   const [pending, startTransition] = useTransition();
   const [formError, setFormError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function SignupForm() {
   const onSubmit = form.handleSubmit((values) => {
     setFormError(null);
     startTransition(async () => {
-      const result = await signUp(values);
+      const result = await signUp(values, next);
       if (!result.ok) {
         setFormError(result.error ?? null);
         applyServerFieldErrors(form.setError, result.fieldErrors);
@@ -57,7 +57,10 @@ export function SignupForm() {
           We sent a confirmation link to <strong>{sentTo}</strong>. Open it in
           this browser to finish creating your account.
         </p>
-        <Link href="/login" className="text-sm underline underline-offset-4">
+        <Link
+          href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
+          className="text-sm underline underline-offset-4"
+        >
           Back to log in
         </Link>
       </div>

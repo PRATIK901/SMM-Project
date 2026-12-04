@@ -4,7 +4,7 @@ A living description of the SaaS as it exists **right now**. It is updated at
 the end of every build part (see CLAUDE.md, rule 8). "Socialdesk" is a
 placeholder name set in `src/config/brand.ts`.
 
-_Last updated: Part 3 — authentication and onboarding (2026-12-04)._
+_Last updated: Part 4 — app shell and workspace administration (2026-12-05)._
 
 ---
 
@@ -18,11 +18,12 @@ third-party social media management API, and it uses the reference spec in
 
 ## 2. Build progress
 
-| Part | Scope                                                  | Status |
-| ---- | ------------------------------------------------------ | ------ |
-| 1    | Project setup: tooling, clients, structure, configs    | Done   |
-| 2    | Database schema, migration, plan seed, metric catalog  | Done   |
-| 3    | Authentication, onboarding, workspaces, access control | Done   |
+| Part | Scope                                                                                                       | Status |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ------ |
+| 1    | Project setup: tooling, clients, structure, configs                                                         | Done   |
+| 2    | Database schema, migration, plan seed, metric catalog                                                       | Done   |
+| 3    | Authentication, onboarding, workspaces, access control                                                      | Done   |
+| 4    | App shell, settings (general, users, groups, tags, teams, queues), invitations, permissions, audit log page | Done   |
 
 ## 3. Features available to users
 
@@ -56,27 +57,130 @@ third-party social media management API, and it uses the reference spec in
 - **Workspace switcher** in the header when a user belongs to more than one
   workspace. The choice is kept in an httpOnly cookie (`current_workspace`),
   and membership is re-checked on the server on every request.
-- Invitations (joining someone else's workspace) come in Part 4.
+- **Invitations:** see Users settings below. Invited people skip onboarding:
+  the link brings them back to the invitation after sign-up or log-in.
+
+**App shell (everything under `/app`)**
+
+- **Left sidebar:** Home, Publishing, Inbox, Cases, Reports, Listening, Media,
+  Settings. Settings is shown only to admins and owners.
+  - On desktop it collapses to icons (toggle button, or click the edge); the
+    state is remembered in the `sidebar_state` cookie.
+  - On mobile it is a slide-in sheet, opened from the top bar.
+- **Top bar:** sidebar toggle, workspace switcher, search (placeholder,
+  disabled), notifications (placeholder: "No notifications"), account menu.
+- **Account menu:** name, email, role, theme (Light / Dark / System) and Log
+  out.
+- **Theme:** light and dark mode via `next-themes` (class on `<html>`), using
+  the light/dark palettes in `src/config/brand.ts`.
+- Publishing, Inbox, Cases, Reports, Listening and Media are "Coming soon"
+  placeholders.
 
 **Dashboard (`/app`)**: welcome message, current workspace and role, plan,
 trial status and trial end date (in the workspace's time zone).
 
-**Audit log:** `auth.sign_up` and `auth.sign_in` (account events, no
-workspace) and `workspace.created` (in that workspace). There is no screen for
-it yet.
+**Settings (`/app/settings/*`, admins and owners; checked on the server)**
+
+- **General:** workspace name and time zone.
+- **Users:**
+  - Lists members (name, email, role, joined date).
+  - Change a member's role, or remove them (which also removes them from
+    teams). A member can leave a workspace themselves.
+  - **Invite by email with a role.** The invitation gets a random token,
+    stored only as a SHA-256 hash, and expires after **7 days**. The link is
+    shown once in a dialog to copy; "New link" issues a fresh one, and
+    "Revoke" cancels it. Inviting the same email again replaces the old link.
+  - **No email is sent yet:** `sendEmail()` in `src/server/email/send-email.ts`
+    is a stub (marked `TODO(email)`) that returns "not sent", so the UI says
+    to copy the link.
+  - **Accepting** (`/invite/<token>`):
+    - Signed out: Sign up / Log in buttons that come back to the invitation.
+    - Signed in with a different email: "Wrong account", with a button to log
+      out and switch.
+    - Signed in with the invited email: "Join <workspace>". This adds the
+      membership with the invited role, makes the workspace current and opens
+      the app.
+    - Links work once; expired, revoked or used links say so.
+  - **Owner rules:**
+    - Only an owner can invite, promote or demote an owner, or remove one.
+    - A workspace always keeps at least one owner. This check locks the
+      owner rows, so two simultaneous changes can't remove the last owner.
+- **Groups:** create, rename, delete, and choose which social profiles are in
+  a group. The profile list is empty until profiles can be connected (Part 5).
+  - Deleting a group that still has posts, listening topics or cases is
+    refused, with a message saying what is in it.
+  - Deleting an empty group removes its profile and tag links.
+- **Tags** (as the reference doc's tags):
+  - Each tag has text, a type (Label or Campaign), and is available in any
+    group or in chosen groups. With "any group" off, at least one group is
+    required.
+  - **Archive** sets `active = false`: the tag stays on existing items.
+    **Restore** reverses it.
+  - **Delete** is permanent and removes the tag from every post, message and
+    case.
+- **Teams:** create, edit and delete, with name, description and members.
+  Only workspace members can be added.
+- **Queues:** create, edit and delete, with name, description and linked teams
+  (the doc's `associated_teams`). A queue that still has cases can't be
+  deleted.
+- **Audit log (owners only):** every change, newest first, 50 per page, with
+  who, what and details. Times are in the workspace's time zone.
+
+**Audit log entries:**
+
+- Account events, with no workspace: `auth.sign_up`, `auth.sign_in`.
+- Workspace: `workspace.created`, `workspace.updated`.
+- Invitations: `invitation.created`, `invitation.renewed`,
+  `invitation.revoked`, `invitation.accepted`.
+- Members: `member.role_changed`, `member.removed`, `member.left`.
+- Groups: `group.created`, `group.renamed`, `group.deleted`,
+  `group.profiles_updated`.
+- Tags: `tag.created`, `tag.updated`, `tag.archived`, `tag.restored`,
+  `tag.deleted`.
+- Teams: `team.created`, `team.updated`, `team.members_updated`,
+  `team.deleted`.
+- Queues: `queue.created`, `queue.updated`, `queue.deleted`.
+
+Labels for all of these are in `src/lib/audit/actions.ts`. Each change and its
+audit entry are written in the same database transaction.
+
+**Roles** (single source: `src/lib/auth/permissions.ts`):
+
+| Permission                                      | Viewer | Member | Admin | Owner |
+| ----------------------------------------------- | :----: | :----: | :---: | :---: |
+| View the workspace                              |   ✓    |   ✓    |   ✓   |   ✓   |
+| Publishing, inbox, cases                        |        |   ✓    |   ✓   |   ✓   |
+| Settings (general, groups, tags, teams, queues) |        |        |   ✓   |   ✓   |
+| Users (invite, change role, remove)             |        |        |   ✓   |   ✓   |
+| Billing, delete workspace, audit log            |        |        |       |   ✓   |
+
+Only an owner can grant OWNER, or act on an owner.
 
 ## 4. Pages / routes
 
-| Route              | Access         | What it shows                                                    |
-| ------------------ | -------------- | ---------------------------------------------------------------- |
-| `/`                | public         | Landing (app name, tagline, "Get started" and "Log in")          |
-| `/signup`          | signed out     | Sign-up form + Google; "Check your email" state                  |
-| `/login`           | signed out     | Log-in form + Google; honours `?next=` return URL                |
-| `/forgot-password` | public         | Request a password-reset email                                   |
-| `/reset-password`  | via email link | Set a new password (needs the recovery session from the link)    |
-| `/auth/callback`   | route handler  | Finishes Google sign-in and email links (`code` or `token_hash`) |
-| `/onboarding`      | signed in      | Create a workspace (`?new=1` to create another)                  |
-| `/app`             | member         | Dashboard; header with workspace switcher and log-out            |
+| Route                                                                                         | Access         | What it shows                                                                           |
+| --------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------- |
+| `/`                                                                                           | public         | Landing (app name, tagline, "Get started" and "Log in")                                 |
+| `/signup`                                                                                     | signed out     | Sign-up form + Google; "Check your email" state; honours `?next=` (used by invitations) |
+| `/login`                                                                                      | signed out     | Log-in form + Google; honours `?next=` return URL                                       |
+| `/forgot-password`                                                                            | public         | Request a password-reset email                                                          |
+| `/reset-password`                                                                             | via email link | Set a new password (needs the recovery session from the link)                           |
+| `/auth/callback`                                                                              | route handler  | Finishes Google sign-in and email links (`code` or `token_hash`)                        |
+| `/onboarding`                                                                                 | signed in      | Create a workspace (`?new=1` to create another)                                         |
+| `/invite/[token]`                                                                             | public         | Accept an invitation (see Users settings)                                               |
+| `/app`                                                                                        | member         | Dashboard                                                                               |
+| `/app/publishing`, `/app/inbox`, `/app/cases`, `/app/reports`, `/app/listening`, `/app/media` | member         | "Coming soon" placeholders                                                              |
+| `/app/settings`                                                                               | —              | Redirects to `/app/settings/general` (`next.config.ts`)                                 |
+| `/app/settings/general`                                                                       | admin, owner   | Workspace name and time zone                                                            |
+| `/app/settings/users`                                                                         | admin, owner   | Members, invitations                                                                    |
+| `/app/settings/groups`                                                                        | admin, owner   | Groups and their profiles                                                               |
+| `/app/settings/tags`                                                                          | admin, owner   | Tags                                                                                    |
+| `/app/settings/teams`                                                                         | admin, owner   | Teams and their members                                                                 |
+| `/app/settings/queues`                                                                        | admin, owner   | Queues and their teams                                                                  |
+| `/app/settings/audit-log`                                                                     | owner          | Audit log (`?before=` pages back)                                                       |
+
+Settings pages check the permission on the server and show a "You don't have
+access" notice to other roles; the data is not loaded for them.
 
 Signed-out visitors to `/app/**` or `/onboarding` are redirected to
 `/login?next=<original URL>` by the proxy. Signed-in visitors to `/login` or
@@ -86,11 +190,12 @@ Signed-out visitors to `/app/**` or `/onboarding` are redirected to
 
 Full details, ER summary and the list of app-only fields:
 **`docs/DATA-MODEL.md`**. Schema: `prisma/schema.prisma`. Migration
-`20261204120000_init` and `20261204200000_audit_log_account_events` are
-applied to Supabase.
+`20261204120000_init`, `20261204200000_audit_log_account_events` and
+`20261205090000_invitations_team_members` are applied to Supabase.
 
-- **37 tables** in 10 areas: tenancy (users, workspaces, memberships),
-  organisation (groups, teams, queues, tags), social profiles, media,
+- **39 tables** in 10 areas: tenancy (users, workspaces, memberships,
+  invitations),
+  organisation (groups, teams, team members, queues, tags), social profiles, media,
   publishing (posts, target profiles, ordered media, tags, deliveries),
   inbox (messages, actions, tags), cases (assignees, messages, tags,
   comments), analytics (daily profile metrics, lifetime post metrics),
@@ -112,10 +217,19 @@ applied to Supabase.
   reference doc (`npm run metrics:generate`) and tested against it.
 - **Audit log:** `workspaceId` is nullable only for account-level events
   (sign-up, sign-in). Workspace audit queries always filter by workspace.
+- **Invitations** store a token hash, never the token. **Team members** point
+  at the member's workspace membership (composite key), so only members can
+  be on a team, and removing a member removes them from every team.
 - **Repositories** (`src/server/repositories/`): users, memberships,
-  workspaces, plans, subscriptions, audit logs. Workspace data is always read
-  by `workspaceId`; live-database tests prove one workspace's user cannot read
-  another's data.
+  invitations, workspaces, plans, subscriptions, audit logs, groups, tags,
+  teams, queues, social profiles.
+  - Every query filters by `workspaceId`, and updates and deletes are
+    `updateMany`/`deleteMany` scoped to the workspace, so an id from another
+    workspace matches nothing.
+  - The one global lookup is an invitation by token hash: the secret token is
+    the scope.
+  - Live-database tests prove no read, edit, delete or link can cross
+    workspaces.
 
 ## 6. Social network providers
 
@@ -125,47 +239,58 @@ be added only after their official API docs are supplied.
 
 ## 7. Access control (how to protect new code)
 
-| Layer                             | What it does                                                                                                                                                      | Where                                       |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Proxy                             | Refreshes the Supabase session; optimistic redirect of signed-out users from `/app` and `/onboarding`                                                             | `src/proxy.ts`, `src/lib/supabase/proxy.ts` |
-| `getAuthIdentity()`               | The verified Supabase user via `getClaims()` (never `getSession()`)                                                                                               | `src/server/auth/session.ts`                |
-| `requireUser()`                   | Our `User` row (created on first login), or `AccessError("UNAUTHENTICATED")`                                                                                      | `src/server/auth/access.ts`                 |
-| `requireWorkspaceMember(minRole)` | Current workspace (cookie, verified against memberships) and role check. Throws `AccessError`: `UNAUTHENTICATED` (401), `NO_WORKSPACE` (403) or `FORBIDDEN` (403) | `src/server/auth/access.ts`                 |
-| `requireWorkspacePage()`          | For pages: same, but redirects to `/login` or `/onboarding`                                                                                                       | `src/server/auth/responses.ts`              |
-| `accessErrorResponse()`           | For Route Handlers: turns an `AccessError` into a JSON 401/403                                                                                                    | `src/server/auth/responses.ts`              |
-| Roles                             | OWNER > ADMIN > MEMBER > VIEWER; `hasRole(role, minRole)`                                                                                                         | `src/lib/auth/roles.ts`                     |
+| Layer                                            | What it does                                                                                                                                                      | Where                                       |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Proxy                                            | Refreshes the Supabase session; optimistic redirect of signed-out users from `/app` and `/onboarding`                                                             | `src/proxy.ts`, `src/lib/supabase/proxy.ts` |
+| `getAuthIdentity()`                              | The verified Supabase user via `getClaims()` (never `getSession()`)                                                                                               | `src/server/auth/session.ts`                |
+| `requireUser()`                                  | Our `User` row (created on first login), or `AccessError("UNAUTHENTICATED")`                                                                                      | `src/server/auth/access.ts`                 |
+| `requireWorkspaceMember(minRole)`                | Current workspace (cookie, verified against memberships) and role check. Throws `AccessError`: `UNAUTHENTICATED` (401), `NO_WORKSPACE` (403) or `FORBIDDEN` (403) | `src/server/auth/access.ts`                 |
+| `requireWorkspacePage()`                         | For pages: same, but redirects to `/login` or `/onboarding`                                                                                                       | `src/server/auth/responses.ts`              |
+| Permissions                                      | The role rules: `can(role, permission)`, `assignableRoles`, `canManageMember`                                                                                     | `src/lib/auth/permissions.ts`               |
+| `requirePermission(permission)`                  | `requireWorkspaceMember` plus `can()`; throws `FORBIDDEN`                                                                                                         | `src/server/auth/permissions.ts`            |
+| `workspaceAction(permission, schema, input, fn)` | The standard Server Action: checks the permission, validates with the form's Zod schema, runs `fn`, turns `UserError` into a form error, then calls `refresh()`   | `src/server/actions.ts`                     |
+| `requirePagePermission(permission)`              | For pages: context plus `allowed`; the page shows `NoAccess` when false                                                                                           | `src/server/auth/responses.ts`              |
+| `accessErrorResponse()`                          | For Route Handlers: turns an `AccessError` into a JSON 401/403                                                                                                    | `src/server/auth/responses.ts`              |
+| Roles                                            | OWNER > ADMIN > MEMBER > VIEWER; `hasRole(role, minRole)`                                                                                                         | `src/lib/auth/roles.ts`                     |
 
-**Rule:** every workspace-scoped Server Action and Route Handler starts with
-`requireWorkspaceMember(minRole)`. There are two documented exceptions:
+**Rule:** every workspace-scoped Server Action goes through
+`workspaceAction(permission, …)`. Route Handlers start with
+`requirePermission(permission)`. Pages use `requirePagePermission`.
+Permissions are always checked on the server; hiding a button is only a
+convenience. There are three documented exceptions:
 
 - Creating a workspace uses `requireUser()`, since the user may have no
   workspace yet.
 - Switching workspace uses `requireUser()` plus a membership check on the
   target workspace.
+- Accepting an invitation uses `requireUser()`: the person is not a member
+  yet. The token and the invited email are the check.
 
 The auth actions themselves (log in, sign up, password reset) run before
 there is a user.
 
 ## 8. Technical building blocks in place
 
-| Area             | What exists                                                                                                                                                     | Where                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                        | `src/app`                                                                       |
-| UI               | Tailwind CSS v4, shadcn/ui (button, input, label, card, field, alert, dropdown-menu, separator, native-select)                                                  | `src/components/ui`                                                             |
-| Branding         | App name, description, colours (light/dark), logo path                                                                                                          | `src/config/brand.ts`, `public/brand/`                                          |
-| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                      | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback` |
-| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                | `src/server/db.ts`, `prisma7.config.ts`                                         |
-| Schema / seed    | 37-table schema, init migration, plan seed                                                                                                                      | `prisma/`, `src/config/plans.ts`                                                |
-| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                     | `src/lib/metrics/catalog.ts`, `scripts/`                                        |
-| Env validation   | Zod-validated public and server env                                                                                                                             | `src/lib/env.ts`, `src/server/env.ts`                                           |
-| Client data      | TanStack Query provider                                                                                                                                         | `src/components/providers/app-providers.tsx`                                    |
-| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                  | `src/lib/dates.ts`                                                              |
-| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                         | `src/lib/auth/schemas.ts`, `src/components/forms`                               |
-| Tests            | Vitest unit tests; Playwright smoke + auth tests (sign-up, log-in, log-out, redirect, switcher, audit log; test accounts auto-deleted); live-DB isolation tests | `tests/unit`, `tests/e2e`, `tests/db`                                           |
+| Area             | What exists                                                                                                                                                                                                                   | Where                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                      | `src/app`                                                                                                   |
+| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode           | `src/components/ui`, `src/components/providers`                                                             |
+| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                          | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
+| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                           | `src/server/email/send-email.ts`                                                                            |
+| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                        | `src/config/brand.ts`, `public/brand/`                                                                      |
+| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                    | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
+| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                              | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
+| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                  | `prisma/`, `src/config/plans.ts`                                                                            |
+| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                   | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
+| Env validation   | Zod-validated public and server env                                                                                                                                                                                           | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
+| Client data      | TanStack Query provider                                                                                                                                                                                                       | `src/components/providers/app-providers.tsx`                                                                |
+| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                | `src/lib/dates.ts`                                                                                          |
+| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                       | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
+| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation); Playwright smoke, auth and workspace-admin tests (test accounts auto-deleted); live-DB isolation and settings-service tests | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
 
 ## 9. Environment variables
 
-Part 3 adds no required variables. The Supabase dashboard settings auth needs
+Parts 3 and 4 add no required variables. The Supabase dashboard settings auth needs
 (redirect URLs, Google provider, password length) are in `README.md`, step 4.
 
 | Variable                               | Used by            | Purpose                                                    |

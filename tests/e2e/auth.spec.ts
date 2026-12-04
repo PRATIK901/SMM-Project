@@ -1,37 +1,17 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import pg from "pg";
 
+import { logIn, logOut, signUp } from "./helpers";
 import { newTestUser } from "./test-users";
-
-/** Signs up through the UI. Returns false if Supabase wants email confirmation. */
-async function signUp(page: Page, user: ReturnType<typeof newTestUser>) {
-  await page.goto("/signup");
-  await page.getByLabel("Full name").fill(user.name);
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  const outcome = await Promise.race([
-    page.waitForURL("**/onboarding").then(() => "session" as const),
-    page
-      .getByRole("heading", { name: "Check your email" })
-      .waitFor()
-      .then(() => "check-email" as const),
-  ]);
-  return outcome === "session";
-}
-
-async function logIn(page: Page, email: string, password: string) {
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
-}
 
 test.describe("protected routes", () => {
   test("signed-out visitors are sent to /login with a return URL", async ({
     page,
   }) => {
-    await page.goto("/app/settings?tab=team");
-    await expect(page).toHaveURL("/login?next=%2Fapp%2Fsettings%3Ftab%3Dteam");
+    await page.goto("/app/settings/tags?view=all");
+    await expect(page).toHaveURL(
+      "/login?next=%2Fapp%2Fsettings%2Ftags%3Fview%3Dall",
+    );
     await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
 
     await page.goto("/onboarding");
@@ -90,8 +70,7 @@ test.describe("account lifecycle", () => {
     await logIn(page, user.email, user.password);
     await page.waitForURL("**/app");
 
-    await page.getByRole("button", { name: "Log out" }).click();
-    await page.waitForURL("**/login");
+    await logOut(page);
 
     await page.goto("/app");
     await expect(page).toHaveURL("/login");
