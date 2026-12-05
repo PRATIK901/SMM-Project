@@ -10,6 +10,12 @@ import { z } from "zod";
 const serverEnvSchema = z.object({
   /** Pooled connection (Supabase Supavisor, transaction mode). Used by the app at runtime. */
   DATABASE_URL: z.string().min(1),
+  /**
+   * 32-byte key, base64, for encrypting stored OAuth tokens (AES-256-GCM).
+   * Optional until a real network provider stores tokens; checked by
+   * src/server/crypto/encryption.ts when it is used.
+   */
+  ENCRYPTION_KEY: z.string().min(1).optional(),
   // DIRECT_URL is intentionally absent: only the Prisma CLI reads it
   // (prisma7.config.ts), so the running app must not require it.
 });

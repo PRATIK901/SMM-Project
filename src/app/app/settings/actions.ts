@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { APP_HOME_PATH } from "@/lib/auth/redirects";
 import {
   changeRoleSchema,
+  demoProfileSchema,
   groupProfilesSchema,
   groupSchema,
   idSchema,
@@ -36,6 +37,12 @@ import {
   renewMemberInvitation,
   revokeMemberInvitation,
 } from "@/server/services/settings/invitations";
+import {
+  addDemoProfile,
+  disconnectSocialProfile,
+  removeSocialProfile,
+  syncSocialProfile,
+} from "@/server/services/profiles/connection";
 import {
   changeMemberRole,
   removeMember,
@@ -312,5 +319,50 @@ export async function deleteQueue(input: unknown) {
     async (ctx, data) => {
       await deleteWorkspaceQueue(actorFrom(ctx), data);
     },
+  );
+}
+
+// Profiles -----------------------------------------------------------------
+
+export async function addDemoSocialProfile(input: unknown) {
+  return workspaceAction(
+    "settings.manage",
+    demoProfileSchema,
+    input,
+    async (ctx, data) => {
+      const profile = await addDemoProfile(actorFrom(ctx), data);
+      return { name: profile.name };
+    },
+  );
+}
+
+export async function disconnectProfile(input: unknown) {
+  return workspaceAction(
+    "settings.manage",
+    idSchema,
+    input,
+    async (ctx, data) => {
+      await disconnectSocialProfile(actorFrom(ctx), data);
+    },
+  );
+}
+
+export async function removeProfile(input: unknown) {
+  return workspaceAction(
+    "settings.manage",
+    idSchema,
+    input,
+    async (ctx, data) => {
+      await removeSocialProfile(actorFrom(ctx), data);
+    },
+  );
+}
+
+export async function syncProfile(input: unknown) {
+  return workspaceAction(
+    "settings.manage",
+    idSchema,
+    input,
+    async (ctx, data) => syncSocialProfile(actorFrom(ctx), data),
   );
 }

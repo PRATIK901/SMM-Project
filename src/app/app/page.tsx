@@ -2,6 +2,7 @@ import { differenceInCalendarDays } from "date-fns";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { DemoDataCard } from "@/components/home/demo-data-card";
 import {
   Card,
   CardContent,
@@ -9,16 +10,24 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { can } from "@/lib/auth/permissions";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { formatForUser } from "@/lib/dates";
 import { requireWorkspacePage } from "@/server/auth/responses";
 import { findSubscription } from "@/server/repositories/subscriptions";
+import { demoDataStatus } from "@/server/services/demo-data";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 async function Dashboard() {
   const { user, workspace, role } = await requireWorkspacePage();
-  const subscription = await findSubscription(workspace.id);
+  const [subscription, demo] = await Promise.all([
+    findSubscription(workspace.id),
+    demoDataStatus(workspace.id),
+  ]);
+  // Offer demo data to empty workspaces; offer to clear it once loaded.
+  const showDemo =
+    can(role, "settings.manage") && (demo.loaded || demo.activeProfiles === 0);
   const trialEndsAt = subscription?.trialEndsAt ?? null;
   const daysLeft = trialEndsAt
     ? Math.max(0, differenceInCalendarDays(trialEndsAt, new Date()))
@@ -53,6 +62,7 @@ async function Dashboard() {
           ) : null}
         </Card>
       ) : null}
+      {showDemo ? <DemoDataCard loaded={demo.loaded} /> : null}
     </div>
   );
 }

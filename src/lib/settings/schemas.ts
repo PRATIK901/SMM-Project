@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { ROLES } from "@/lib/auth/roles";
 import { isValidTimeZone } from "@/lib/dates";
+import { NETWORKS } from "@/providers/networks";
 
 export const NAME_MAX = 80;
 export const DESCRIPTION_MAX = 500;
@@ -135,3 +136,8 @@ export const queueSchema = z.object({
 });
 export type QueueInput = z.input<typeof queueSchema>;
 export const updateQueueSchema = queueSchema.extend({ id });
+
+/** Settings → Profiles: "Add demo profile" for one network. */
+export const demoProfileSchema = z.object({
+  network: z.enum(NETWORKS, { error: "Choose a network." }),
+});

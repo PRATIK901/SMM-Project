@@ -1,0 +1,226 @@
+/**
+ * The contract every social network adapter implements. Nothing outside
+ * src/providers talks to a network; services call these methods and store
+ * the results. Adapters never touch the database.
+ */
+import type {
+  ContentCategory,
+  Network,
+  PostType,
+} from "@/generated/prisma/enums";
+
+/** The SocialProvider methods a network may or may not support. */
+export const CAPABILITIES = [
+  "connect",
+  "refreshCredentials",
+  "listProfiles",
+  "publish",
+  "uploadMedia",
+  "fetchMessages",
+  "sendReply",
+  "likeMessage",
+  "fetchProfileMetrics",
+  "fetchPostMetrics",
+] as const;
+
+export type Capability = (typeof CAPABILITIES)[number];
+
+/** Which methods a network supports. The UI hides unsupported actions. */
+export type Capabilities = Record<Capability, boolean>;
+
+/** OAuth tokens. Stored encrypted (src/server/crypto); never sent to the browser. */
+export interface ProviderCredentials {
+  accessToken: string;
+  refreshToken?: string | null;
+  expiresAt?: Date | null;
+}
+
+/** A profile on a network, as the doc's Customer Profiles fields describe it. */
+export interface ProviderProfile {
+  network: Network;
+  /** Doc: native_id. */
+  nativeId: string;
+  /** Doc: name. */
+  name: string;
+  /** Doc: native_name (user name, screen name, page URL…). */
+  nativeName: string | null;
+  /** Doc: network_metadata.address (Google My Business). */
+  address?: string | null;
+  /** Doc: network_metadata.store_code (Google My Business, Facebook). */
+  storeCode?: string | null;
+}
+
+/** The connected profile a call is made for. */
+export interface ProfileContext {
+  network: Network;
+  nativeId: string;
+  name: string;
+  nativeName: string | null;
+  /** Decrypted credentials; null for providers that need none (Demo). */
+  credentials: ProviderCredentials | null;
+}
+
+/** A message as the doc's Message Fields describe it. */
+export interface ProviderMessage {
+  /** Doc: guid. Unique per workspace. */
+  guid: string;
+  postType: PostType;
+  contentCategory: ContentCategory | null;
+  text: string | null;
+  title: string | null;
+  permaLink: string | null;
+  fromGuid: string | null;
+  fromName: string | null;
+  fromScreenName: string | null;
+  createdTime: Date;
+  /** Doc: language_code (ISO 639-1, "un" if unknown). */
+  languageCode: string | null;
+  hashtags: string[];
+  /** Doc: clickthrough_link (name, long, short). */
+  clickthroughLink: { name?: string; long?: string; short?: string } | null;
+  /** Doc: review_ratings — list of rating value and scale. */
+  reviewRatings: { value: number; scale: number }[] | null;
+  isBoosted: boolean | null;
+  pinterestBoardName: string | null;
+  /** guid of the message this one replies to, if any. */
+  parentGuid: string | null;
+  /** True when the profile itself sent it (from.guid = profile_guid). */
+  sentByProfile: boolean;
+}
+
+export interface MediaToUpload {
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  bytes: Uint8Array;
+}
+
+export interface UploadedMedia {
+  /** The network's id for the uploaded file. */
+  nativeMediaId: string;
+  expiresAt: Date | null;
+}
+
+/** What to publish for one profile (one PostDelivery). */
+export interface DeliveryToPublish {
+  text: string | null;
+  media: UploadedMedia[];
+  /** UTC, whole minute. */
+  scheduledTime: Date;
+}
+
+export interface DateRange {
+  /** Inclusive, "YYYY-MM-DD". */
+  start: string;
+  /** Inclusive, "YYYY-MM-DD". */
+  end: string;
+}
+
+/** Metric values keyed by the doc's exact metric keys. */
+export type MetricValues = Record<string, number>;
+
+export interface DailyProfileMetrics {
+  date: string;
+  metrics: MetricValues;
+}
+
+export interface PostMetrics {
+  guid: string;
+  metrics: MetricValues;
+}
+
+export type ConnectStart =
+  /** Send the user to the network's consent screen. */
+  | { kind: "redirect"; url: string }
+  /** No consent screen (Demo): call completeConnect right away. */
+  | { kind: "immediate" };
+
+export interface SocialProvider {
+  /** Key stored on SocialProfile.providerKey, e.g. "demo". */
+  readonly key: string;
+
+  capabilities(network: Network): Capabilities;
+
+  startConnect(input: {
+    network: Network;
+    redirectUri: string;
+    state: string;
+  }): Promise<ConnectStart>;
+
+  completeConnect(input: {
+    network: Network;
+    /** OAuth code (real providers); a stable seed (Demo). */
+    code: string;
+    redirectUri: string;
+  }): Promise<{
+    credentials: ProviderCredentials | null;
+    profiles: ProviderProfile[];
+  }>;
+
+  refreshCredentials(
+    profile: ProfileContext,
+  ): Promise<ProviderCredentials | null>;
+
+  listProfiles(profile: ProfileContext): Promise<ProviderProfile[]>;
+
+  publish(
+    profile: ProfileContext,
+    delivery: DeliveryToPublish,
+  ): Promise<ProviderMessage>;
+
+  uploadMedia(
+    profile: ProfileContext,
+    media: MediaToUpload,
+  ): Promise<UploadedMedia>;
+
+  /** Messages created at or after `since` (and before `until`). */
+  fetchMessages(
+    profile: ProfileContext,
+    since: Date,
+    until: Date,
+  ): Promise<ProviderMessage[]>;
+
+  sendReply(
+    profile: ProfileContext,
+    reply: { parentGuid: string; parentPostType: PostType; text: string },
+  ): Promise<ProviderMessage>;
+
+  likeMessage(
+    profile: ProfileContext,
+    message: { guid: string; postType: PostType },
+  ): Promise<void>;
+
+  fetchProfileMetrics(
+    profile: ProfileContext,
+    range: DateRange,
+  ): Promise<DailyProfileMetrics[]>;
+
+  fetchPostMetrics(
+    profile: ProfileContext,
+    messages: { guid: string; postType: PostType; createdTime: Date }[],
+  ): Promise<PostMetrics[]>;
+}
+
+/** How each capability is named in the UI. */
+export const CAPABILITY_LABELS: Record<Capability, string> = {
+  connect: "Connect",
+  refreshCredentials: "Token refresh",
+  listProfiles: "List profiles",
+  publish: "Publish",
+  uploadMedia: "Upload media",
+  fetchMessages: "Inbox",
+  sendReply: "Reply",
+  likeMessage: "Like",
+  fetchProfileMetrics: "Profile metrics",
+  fetchPostMetrics: "Post metrics",
+};
+
+/** The capabilities worth listing to users (the rest are plumbing). */
+export const USER_FACING_CAPABILITIES = [
+  "publish",
+  "fetchMessages",
+  "sendReply",
+  "likeMessage",
+  "fetchProfileMetrics",
+  "fetchPostMetrics",
+] as const satisfies readonly Capability[];

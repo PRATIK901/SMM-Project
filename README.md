@@ -40,8 +40,13 @@ ESLint · Prettier.
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → Publishable key                           |
    | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true` |
    | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)       |
+   | `ENCRYPTION_KEY` (optional for now)    | Generate it (below). Encrypts stored social network tokens              |
 
-   Put your database password into both connection strings.
+   Put your database password into both connection strings. Generate
+   `ENCRYPTION_KEY` with
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+   Keep it secret and never change it once real profiles are connected: the
+   stored tokens can only be decrypted with the same key.
 
 3. **Apply database migrations and seed the plans.**
 
@@ -88,6 +93,14 @@ ESLint · Prettier.
 
    Open http://localhost:3000.
 
+### Social networks (demo only)
+
+No real network is connected yet: every network uses the **Demo** provider
+(realistic sample data, no network calls). In the app, use Settings →
+Profiles → "Connect a profile" → "Add demo profile", or "Load demo data" on
+Home. A real network is added only once its official API documentation is
+supplied; see `src/providers/README.md`.
+
 ### Email (not set up yet)
 
 The app sends no email of its own yet. Invitations show a link to copy
@@ -127,7 +140,7 @@ src/
   config/         brand.ts: app name, colours, logo
   lib/            shared code (env, dates, Supabase clients, query client)
   server/         server-only code: db, env, services/, repositories/
-  providers/      social network adapters (added later; Demo provider first)
+  providers/      social network adapters: interface, registry, Demo provider, placeholders
   proxy.ts        Next.js 16 proxy (formerly middleware): Supabase session refresh
 prisma/           schema.prisma and migrations
 prisma7.config.ts Prisma CLI config (uses DIRECT_URL)

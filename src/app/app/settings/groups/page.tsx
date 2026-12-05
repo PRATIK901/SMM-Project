@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { NoAccess } from "@/components/app/no-access";
 import { GroupsSettings } from "@/components/settings/groups-settings";
+import { NETWORK_LABELS } from "@/providers/networks";
 import { requirePagePermission } from "@/server/auth/responses";
 import { listGroups } from "@/server/repositories/groups";
 import { listProfileOptions } from "@/server/repositories/social-profiles";
@@ -36,7 +37,7 @@ async function Content() {
       profiles={profiles.map((p) => ({
         value: p.id,
         label: p.name,
-        hint: p.networkType,
+        hint: NETWORK_LABELS[p.networkType],
       }))}
     />
   );

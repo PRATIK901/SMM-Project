@@ -4,7 +4,7 @@ A living description of the SaaS as it exists **right now**. It is updated at
 the end of every build part (see CLAUDE.md, rule 8). "Socialdesk" is a
 placeholder name set in `src/config/brand.ts`.
 
-_Last updated: Part 4 — app shell and workspace administration (2026-12-05)._
+_Last updated: Part 5 — social profiles, provider adapters and demo data (2026-12-05)._
 
 ---
 
@@ -24,6 +24,7 @@ third-party social media management API, and it uses the reference spec in
 | 2    | Database schema, migration, plan seed, metric catalog                                                       | Done   |
 | 3    | Authentication, onboarding, workspaces, access control                                                      | Done   |
 | 4    | App shell, settings (general, users, groups, tags, teams, queues), invitations, permissions, audit log page | Done   |
+| 5    | Provider adapter layer, Demo provider, Settings → Profiles, token encryption, plan limit, demo data         | Done   |
 
 ## 3. Features available to users
 
@@ -79,9 +80,39 @@ third-party social media management API, and it uses the reference spec in
 **Dashboard (`/app`)**: welcome message, current workspace and role, plan,
 trial status and trial end date (in the workspace's time zone).
 
+- **Load demo data** (admins and owners, shown while the workspace has no
+  connected profiles). Creates, in a group called "Demo data":
+  - one demo profile per network (all 13), as many as the plan allows; the
+    message says which networks were left out;
+  - 90 days of messages for each (Google My Business: 30 days, as the doc
+    requires), daily profile metrics and lifetime post metrics;
+  - published posts (the 3 newest per publishing network, linked to their
+    messages), 3 scheduled posts and 1 draft;
+  - up to 6 cases from recent DMs and reviews (with the profile's replies);
+  - two listening topics (`BRAND_HEALTH`, `INDUSTRY_INSIGHTS`) with themes
+    and 90 days of listening messages.
+  - Idempotent: loading again does nothing. Takes about 30 seconds.
+- **Clear demo data** removes exactly that (profiles marked `demoData`, the
+  demo group and its posts, topics and cases). Profiles added one by one on
+  the Profiles page are kept.
+
 **Settings (`/app/settings/*`, admins and owners; checked on the server)**
 
 - **General:** workspace name and time zone.
+- **Profiles** (social profiles):
+  - "Connect a profile" lists all 13 networks with what each supports. No
+    network has a real connection yet, so each offers **Add demo profile**
+    (a fictional brand with 30 days of history).
+  - Table: name, handle, network, status (Connected / Needs reconnecting /
+    Disconnected), last synced (workspace time zone), groups, and the
+    actions the profile's capabilities allow: **Sync**, **Disconnect**,
+    **Remove**.
+  - **Disconnect** keeps the history, deletes stored tokens and stops the
+    profile counting toward the plan. **Remove** (after a confirm) deletes
+    the profile with its messages, metrics and deliveries.
+  - **Plan limit:** every profile that isn't disconnected counts, demo ones
+    included. The check locks the workspace row, so two requests at once
+    can't both pass. (The seeded plans have no limit yet.)
 - **Users:**
   - Lists members (name, email, role, joined date).
   - Change a member's role, or remove them (which also removes them from
@@ -106,7 +137,7 @@ trial status and trial end date (in the workspace's time zone).
     - A workspace always keeps at least one owner. This check locks the
       owner rows, so two simultaneous changes can't remove the last owner.
 - **Groups:** create, rename, delete, and choose which social profiles are in
-  a group. The profile list is empty until profiles can be connected (Part 5).
+  a group (profiles come from Settings → Profiles).
   - Deleting a group that still has posts, listening topics or cases is
     refused, with a message saying what is in it.
   - Deleting an empty group removes its profile and tag links.
@@ -140,19 +171,21 @@ trial status and trial end date (in the workspace's time zone).
 - Teams: `team.created`, `team.updated`, `team.members_updated`,
   `team.deleted`.
 - Queues: `queue.created`, `queue.updated`, `queue.deleted`.
+- Profiles: `profile.connected`, `profile.disconnected`, `profile.removed`.
+- Demo data: `demo_data.loaded`, `demo_data.cleared`.
 
 Labels for all of these are in `src/lib/audit/actions.ts`. Each change and its
 audit entry are written in the same database transaction.
 
 **Roles** (single source: `src/lib/auth/permissions.ts`):
 
-| Permission                                      | Viewer | Member | Admin | Owner |
-| ----------------------------------------------- | :----: | :----: | :---: | :---: |
-| View the workspace                              |   ✓    |   ✓    |   ✓   |   ✓   |
-| Publishing, inbox, cases                        |        |   ✓    |   ✓   |   ✓   |
-| Settings (general, groups, tags, teams, queues) |        |        |   ✓   |   ✓   |
-| Users (invite, change role, remove)             |        |        |   ✓   |   ✓   |
-| Billing, delete workspace, audit log            |        |        |       |   ✓   |
+| Permission                                                           | Viewer | Member | Admin | Owner |
+| -------------------------------------------------------------------- | :----: | :----: | :---: | :---: |
+| View the workspace                                                   |   ✓    |   ✓    |   ✓   |   ✓   |
+| Publishing, inbox, cases                                             |        |   ✓    |   ✓   |   ✓   |
+| Settings (general, profiles, groups, tags, teams, queues), demo data |        |        |   ✓   |   ✓   |
+| Users (invite, change role, remove)                                  |        |        |   ✓   |   ✓   |
+| Billing, delete workspace, audit log                                 |        |        |       |   ✓   |
 
 Only an owner can grant OWNER, or act on an owner.
 
@@ -168,11 +201,12 @@ Only an owner can grant OWNER, or act on an owner.
 | `/auth/callback`                                                                              | route handler  | Finishes Google sign-in and email links (`code` or `token_hash`)                        |
 | `/onboarding`                                                                                 | signed in      | Create a workspace (`?new=1` to create another)                                         |
 | `/invite/[token]`                                                                             | public         | Accept an invitation (see Users settings)                                               |
-| `/app`                                                                                        | member         | Dashboard                                                                               |
+| `/app`                                                                                        | member         | Dashboard; Load / Clear demo data (admin, owner)                                        |
 | `/app/publishing`, `/app/inbox`, `/app/cases`, `/app/reports`, `/app/listening`, `/app/media` | member         | "Coming soon" placeholders                                                              |
 | `/app/settings`                                                                               | —              | Redirects to `/app/settings/general` (`next.config.ts`)                                 |
 | `/app/settings/general`                                                                       | admin, owner   | Workspace name and time zone                                                            |
 | `/app/settings/users`                                                                         | admin, owner   | Members, invitations                                                                    |
+| `/app/settings/profiles`                                                                      | admin, owner   | Social profiles: connect (demo), status, sync, disconnect, remove                       |
 | `/app/settings/groups`                                                                        | admin, owner   | Groups and their profiles                                                               |
 | `/app/settings/tags`                                                                          | admin, owner   | Tags                                                                                    |
 | `/app/settings/teams`                                                                         | admin, owner   | Teams and their members                                                                 |
@@ -191,7 +225,8 @@ Signed-out visitors to `/app/**` or `/onboarding` are redirected to
 Full details, ER summary and the list of app-only fields:
 **`docs/DATA-MODEL.md`**. Schema: `prisma/schema.prisma`. Migration
 `20261204120000_init`, `20261204200000_audit_log_account_events` and
-`20261205090000_invitations_team_members` are applied to Supabase.
+`20261205090000_invitations_team_members` and `20261206090000_demo_data_flags`
+are applied to Supabase.
 
 - **39 tables** in 10 areas: tenancy (users, workspaces, memberships,
   invitations),
@@ -217,12 +252,17 @@ Full details, ER summary and the list of app-only fields:
   reference doc (`npm run metrics:generate`) and tested against it.
 - **Audit log:** `workspaceId` is nullable only for account-level events
   (sign-up, sign-in). Workspace audit queries always filter by workspace.
+- **Demo data markers:** `SocialProfile.demoData` and `Group.demoData` mark
+  what "Load demo data" created, so "Clear demo data" removes only that.
+- **Social profile tokens** (`accessTokenEncrypted`, `refreshTokenEncrypted`)
+  are AES-256-GCM encrypted with `ENCRYPTION_KEY`, bound to the profile id
+  and slot. Demo profiles store none. They are never selected for pages.
 - **Invitations** store a token hash, never the token. **Team members** point
   at the member's workspace membership (composite key), so only members can
   be on a team, and removing a member removes them from every team.
 - **Repositories** (`src/server/repositories/`): users, memberships,
   invitations, workspaces, plans, subscriptions, audit logs, groups, tags,
-  teams, queues, social profiles.
+  teams, queues, social profiles, messages, metrics, deliveries, demo data.
   - Every query filters by `workspaceId`, and updates and deletes are
     `updateMany`/`deleteMany` scoped to the workspace, so an id from another
     workspace matches nothing.
@@ -233,9 +273,52 @@ Full details, ER summary and the list of app-only fields:
 
 ## 6. Social network providers
 
-None yet. Network access will go only through adapters in `src/providers/`.
-The first one will be a **Demo** provider with fake data. Real networks will
-be added only after their official API docs are supplied.
+All network access goes through adapters in `src/providers/` (details in
+`src/providers/README.md`). Adapters never touch the database; services in
+`src/server/services/profiles/` and `publishing/` call them and store the
+results.
+
+- **`SocialProvider` interface** (`types.ts`): `startConnect` /
+  `completeConnect` (OAuth), `refreshCredentials`, `listProfiles`,
+  `publish(delivery)`, `uploadMedia`, `fetchMessages(since)`, `sendReply`,
+  `likeMessage`, `fetchProfileMetrics(date range)`, `fetchPostMetrics(messages)`
+  and `capabilities(network)`.
+- **Capabilities are honest.** The UI shows only the actions a profile's
+  capabilities allow, and calling an unsupported method throws
+  `UnsupportedCapabilityError`; nothing is faked.
+- **Registry** (`registry.ts`): real adapters keyed by network, **empty**.
+  `getProvider(providerKey, network)` resolves a stored profile's adapter.
+- **Demo provider** (`demo/`), for every network, with a seeded random
+  generator so the same profile and day always give the same data:
+  - realistic fictional profiles (Google My Business with address and store
+    code);
+  - messages using only the doc's Post Types for that network (posts, ads,
+    comments, DMs, mentions, reviews, follower alerts, replies) and only the
+    message fields the doc lists for that network;
+  - metrics using only the doc's metric keys for that network, and only plain
+    counts (breakdowns, rates and durations have no value format in the doc,
+    so they're left out); none for networks the doc has no metrics for;
+  - publishing returns a matching message, which the publishing service
+    stores while marking the delivery PUBLISHED.
+
+| Capability             | Networks                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Publish, upload media  | The doc's publishing list: Instagram, Facebook, Threads, X, LinkedIn, YouTube, TikTok, Pinterest, Google My Business            |
+| Inbox (fetch messages) | All 13                                                                                                                          |
+| Reply                  | Networks whose Post Types table has a DM, comment or reply type: all except Pinterest and Bluesky                               |
+| Like                   | None, until a network's official docs say otherwise                                                                             |
+| Profile metrics        | X, Facebook, Instagram, LinkedIn, YouTube, Pinterest, Threads, TikTok (the doc has none for Bluesky, GMB, WhatsApp, app stores) |
+| Post metrics           | The same plus Bluesky                                                                                                           |
+| Token refresh          | None (demo profiles have no tokens)                                                                                             |
+
+- **Real networks:** `src/providers/networks/<network>.ts` is a placeholder
+  for each of the 13 that throws "Not implemented: provide the official API
+  docs". None is registered. Each is written only once that network's
+  official API documentation is supplied.
+- **Publishing service** (`src/server/services/publishing/publish-delivery.ts`):
+  claims a PENDING delivery (so it's never sent twice), calls the provider,
+  stores the message linked to the post and marks the delivery PUBLISHED, or
+  FAILED with the reason. There is no publishing UI or scheduler yet.
 
 ## 7. Access control (how to protect new code)
 
@@ -271,37 +354,39 @@ there is a user.
 
 ## 8. Technical building blocks in place
 
-| Area             | What exists                                                                                                                                                                                                                   | Where                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                      | `src/app`                                                                                                   |
-| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode           | `src/components/ui`, `src/components/providers`                                                             |
-| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                          | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
-| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                           | `src/server/email/send-email.ts`                                                                            |
-| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                        | `src/config/brand.ts`, `public/brand/`                                                                      |
-| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                    | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
-| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                              | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
-| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                  | `prisma/`, `src/config/plans.ts`                                                                            |
-| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                   | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
-| Env validation   | Zod-validated public and server env                                                                                                                                                                                           | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
-| Client data      | TanStack Query provider                                                                                                                                                                                                       | `src/components/providers/app-providers.tsx`                                                                |
-| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                | `src/lib/dates.ts`                                                                                          |
-| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                       | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
-| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation); Playwright smoke, auth and workspace-admin tests (test accounts auto-deleted); live-DB isolation and settings-service tests | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
+| Area             | What exists                                                                                                                                                                                                                                                                          | Where                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                                                                             | `src/app`                                                                                                   |
+| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode                                                                  | `src/components/ui`, `src/components/providers`                                                             |
+| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                                                                                 | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
+| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                                                                                  | `src/server/email/send-email.ts`                                                                            |
+| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                                                                               | `src/config/brand.ts`, `public/brand/`                                                                      |
+| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                                                                           | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
+| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                                                                                     | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
+| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                                                                         | `prisma/`, `src/config/plans.ts`                                                                            |
+| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                                                                          | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
+| Env validation   | Zod-validated public and server env                                                                                                                                                                                                                                                  | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
+| Client data      | TanStack Query provider                                                                                                                                                                                                                                                              | `src/components/providers/app-providers.tsx`                                                                |
+| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                                                                       | `src/lib/dates.ts`                                                                                          |
+| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                                                                              | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
+| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation, encryption, provider tables vs the doc, Demo provider); Playwright smoke, auth and workspace-admin tests (test accounts auto-deleted); live-DB isolation and settings-service tests | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
 
 ## 9. Environment variables
 
-Parts 3 and 4 add no required variables. The Supabase dashboard settings auth needs
+Parts 3 to 5 add no required variables. Part 5 adds `ENCRYPTION_KEY`, optional
+until a real network stores tokens. The Supabase dashboard settings auth needs
 (redirect URLs, Google provider, password length) are in `README.md`, step 4.
 
-| Variable                               | Used by            | Purpose                                                    |
-| -------------------------------------- | ------------------ | ---------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server   | Supabase project URL                                       |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server   | Supabase publishable (client) key                          |
-| `DATABASE_URL`                         | app, seed, test:db | Pooled Postgres connection (6543)                          |
-| `DIRECT_URL`                           | Prisma CLI         | Direct Postgres connection (5432)                          |
-| `PLAYWRIGHT_PORT` (optional)           | e2e tests          | Port for the test dev server                               |
-| `PLAYWRIGHT_BASE_URL` (optional)       | e2e tests          | Test an already running deployment                         |
-| `E2E_EMAIL_DOMAIN` (optional)          | e2e tests          | Domain for throwaway test accounts (default `example.com`) |
+| Variable                               | Used by            | Purpose                                                           |
+| -------------------------------------- | ------------------ | ----------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server   | Supabase project URL                                              |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server   | Supabase publishable (client) key                                 |
+| `DATABASE_URL`                         | app, seed, test:db | Pooled Postgres connection (6543)                                 |
+| `DIRECT_URL`                           | Prisma CLI         | Direct Postgres connection (5432)                                 |
+| `ENCRYPTION_KEY` (optional for now)    | server             | 32-byte base64 key encrypting stored network tokens (AES-256-GCM) |
+| `PLAYWRIGHT_PORT` (optional)           | e2e tests          | Port for the test dev server                                      |
+| `PLAYWRIGHT_BASE_URL` (optional)       | e2e tests          | Test an already running deployment                                |
+| `E2E_EMAIL_DOMAIN` (optional)          | e2e tests          | Domain for throwaway test accounts (default `example.com`)        |
 
 ## 10. Reference specification summary
 

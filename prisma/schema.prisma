@@ -416,6 +416,9 @@ model Group {
   id          String   @id @default(uuid(7)) @db.Uuid
   workspaceId String   @db.Uuid
   name        String
+  /// App: the group "Load demo data" creates; its posts, topics and cases
+  /// are removed by "Clear demo data". At most one per workspace.
+  demoData    Boolean  @default(false)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
@@ -563,6 +566,9 @@ model SocialProfile {
   tokenExpiresAt           DateTime?        @db.Timestamptz(3)
   /// App: last successful sync with the provider.
   lastSyncedAt             DateTime?        @db.Timestamptz(3)
+  /// App: created by "Load demo data" (removed by "Clear demo data").
+  /// Profiles added one by one with "Add demo profile" are not marked.
+  demoData                 Boolean          @default(false)
   createdAt                DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime         @updatedAt @db.Timestamptz(3)
 

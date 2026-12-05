@@ -1,9 +1,45 @@
 # Social network provider adapters
 
-All communication with social networks goes through an adapter in this folder.
-Nothing else in the codebase may call a network API directly.
+All communication with social networks goes through an adapter in this
+folder. Nothing else in the codebase may call a network API directly, and
+adapters never touch the database: services call them and store results.
 
-Status: **empty**. The adapter interface and the **Demo** provider (fake data,
-no network calls) are added in a later part. A real network adapter is added
-only after that network's official API documentation has been provided — never
-invent endpoints, scopes, fields or limits (see CLAUDE.md, rule 2).
+| File            | What it is                                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `types.ts`      | The `SocialProvider` interface, `Capabilities`, and data shapes (profiles, messages, metrics) named after the reference doc's fields                                    |
+| `networks.ts`   | Facts from the reference doc: network names, the Post Types table (with our message kind), reply post types, publishing networks, which message fields each network has |
+| `registry.ts`   | `REAL_PROVIDERS` keyed by network (**empty**), `getProvider(providerKey, network)`, `capabilitiesFor()`                                                                 |
+| `errors.ts`     | `UnsupportedCapabilityError`, `NotImplementedProviderError`                                                                                                             |
+| `demo/`         | The Demo provider: stable fake data for every network (seeded random)                                                                                                   |
+| `networks/*.ts` | One **placeholder** per real network. Every method throws "Not implemented: provide the official API docs". Not registered.                                             |
+
+## Rules
+
+- **Capabilities are honest.** `capabilities(network)` says which methods a
+  network supports; the UI hides the rest, and calling one throws
+  `UnsupportedCapabilityError`. Nothing is faked.
+- **No guessing.** A real adapter is written only once that network's
+  official API documentation is in the repo: never invent endpoints, scopes,
+  fields or limits (CLAUDE.md rule 2). Then implement the placeholder and add
+  it to `REAL_PROVIDERS`.
+- **Tokens** returned by `completeConnect` / `refreshCredentials` are stored
+  encrypted (AES-256-GCM, `src/server/crypto/encryption.ts`). Demo profiles
+  have none.
+
+## Demo provider
+
+- Profiles: fictional brands; Google My Business gets an address and store
+  code (the doc's `network_metadata`).
+- Messages: only post types from the doc's Post Types table for the network
+  (own posts, ads, comments, DMs, mentions, reviews, follower alerts, and the
+  profile's replies), and only the message fields the doc's Message Fields
+  table lists for that network. The same profile and day always produce the
+  same messages, so syncing again adds nothing new.
+- Metrics: only keys the doc lists for the network
+  (`src/lib/metrics/catalog.ts`), and only plain counts. Breakdowns
+  (`*_by_*`), rates and scores, and durations or money are left out because
+  the doc gives no value format for them.
+- Capabilities: publish and upload only on the doc's publishing networks;
+  reply where the Post Types table has a reply, comment or DM type; like is
+  off everywhere; metrics where the doc has count metrics; no credential
+  refresh.

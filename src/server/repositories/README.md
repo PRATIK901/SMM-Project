@@ -15,8 +15,9 @@ another workspace's rows (CLAUDE.md, rule 5).
 | `subscriptions.ts`                                                    | By `workspaceId`                                                                                                                                |
 | `audit-logs.ts`                                                       | Writes entries; lists one workspace's log (never account-level rows)                                                                            |
 | `groups.ts`, `tags.ts`, `teams.ts`, `queues.ts`, `social-profiles.ts` | By `workspaceId`; updates and deletes use `updateMany`/`deleteMany` with the workspace in the filter, so another workspace's id matches nothing |
+| `messages.ts`, `metrics.ts`, `deliveries.ts`, `demo-data.ts`          | By `workspaceId`; inserted rows link through composite `(workspaceId, id)` foreign keys, so they can't point into another workspace             |
 
 Every function takes an optional `db` (a Prisma transaction) as its last
 argument, so services can combine several calls in one transaction.
-Cross-workspace tests: `tests/db/repositories.db.test.ts` and
-`tests/db/settings.db.test.ts`.
+Cross-workspace tests: `tests/db/repositories.db.test.ts`,
+`tests/db/settings.db.test.ts` and `tests/db/profiles.db.test.ts`.

@@ -39,6 +39,11 @@ export const SETTINGS_NAV = [
   },
   { label: "Users", href: "/app/settings/users", permission: "members.manage" },
   {
+    label: "Profiles",
+    href: "/app/settings/profiles",
+    permission: "settings.manage",
+  },
+  {
     label: "Groups",
     href: "/app/settings/groups",
     permission: "settings.manage",

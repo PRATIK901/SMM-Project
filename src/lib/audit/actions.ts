@@ -30,6 +30,11 @@ export const AUDIT_ACTION_LABELS = {
   "queue.created": "Created a queue",
   "queue.updated": "Edited a queue",
   "queue.deleted": "Deleted a queue",
+  "profile.connected": "Added a social profile",
+  "profile.disconnected": "Disconnected a social profile",
+  "profile.removed": "Removed a social profile",
+  "demo_data.loaded": "Loaded demo data",
+  "demo_data.cleared": "Cleared demo data",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;
