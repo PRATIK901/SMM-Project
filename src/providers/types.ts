@@ -63,6 +63,17 @@ export interface ProfileContext {
   credentials: ProviderCredentials | null;
 }
 
+/**
+ * One entry of the doc's visual_media field ("Array of media shared on the
+ * message, e.g. photos and videos"), with the keys the doc's example shows
+ * (media_url, media_type). The doc: "Media URLs returned for images or
+ * videos in DMs are nonfunctional", so mediaUrl may be null.
+ */
+export interface ProviderVisualMedia {
+  mediaUrl: string | null;
+  mediaType: "PHOTO" | "VIDEO";
+}
+
 /** A message as the doc's Message Fields describe it. */
 export interface ProviderMessage {
   /** Doc: guid. Unique per workspace. */
@@ -75,6 +86,8 @@ export interface ProviderMessage {
   fromGuid: string | null;
   fromName: string | null;
   fromScreenName: string | null;
+  /** Doc: from.profile_picture — URL to the author's picture. */
+  fromProfilePicture: string | null;
   createdTime: Date;
   /** Doc: language_code (ISO 639-1, "un" if unknown). */
   languageCode: string | null;
@@ -85,6 +98,8 @@ export interface ProviderMessage {
   reviewRatings: { value: number; scale: number }[] | null;
   isBoosted: boolean | null;
   pinterestBoardName: string | null;
+  /** Doc: visual_media. */
+  visualMedia: ProviderVisualMedia[];
   /** guid of the message this one replies to, if any. */
   parentGuid: string | null;
   /** True when the profile itself sent it (from.guid = profile_guid). */

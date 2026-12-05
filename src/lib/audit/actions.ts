@@ -44,6 +44,13 @@ export const AUDIT_ACTION_LABELS = {
   "delivery.rescheduled": "Rescheduled a post",
   "delivery.deleted": "Deleted a scheduled post",
   "job.retried": "Retried a background job",
+  "message.replied": "Replied to a message",
+  "message.liked": "Liked a message",
+  "message.tagged": "Tagged a message",
+  "message.untagged": "Removed a tag from a message",
+  "message.completed": "Completed a message",
+  "message.added_to_case": "Added a message to a case",
+  "case.created": "Created a case",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;

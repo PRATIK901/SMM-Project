@@ -173,6 +173,10 @@ enum MessageActionType {
   TAG
   LIKE
   COMPLETE
+  /// App: the message was put in a case (new or existing). Not one of the
+  /// doc's actions, so it never counts for activity_metadata or the
+  /// action_last_update_time filter.
+  CASE
 }
 
 /// Doc: Cases — "Valid Types: GENERAL, SUPPORT, LEAD, QUESTION, FEEDBACK".

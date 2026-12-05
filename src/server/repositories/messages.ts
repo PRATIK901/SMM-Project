@@ -31,6 +31,7 @@ function toRow(
     fromGuid: message.fromGuid,
     fromName: message.fromName,
     fromScreenName: message.fromScreenName,
+    fromProfilePicture: message.fromProfilePicture,
     createdTime: message.createdTime,
     languageCode: message.languageCode,
     hashtags: message.hashtags,
@@ -38,6 +39,14 @@ function toRow(
     reviewRatings: message.reviewRatings ?? undefined,
     isBoosted: message.isBoosted,
     pinterestBoardName: message.pinterestBoardName,
+    // Stored with the doc's keys (visual_media[].media_url / media_type).
+    visualMedia:
+      message.visualMedia.length > 0
+        ? message.visualMedia.map((m) => ({
+            media_url: m.mediaUrl,
+            media_type: m.mediaType,
+          }))
+        : undefined,
     parentMessageId,
   };
 }

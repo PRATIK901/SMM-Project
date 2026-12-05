@@ -162,6 +162,14 @@ During development Supabase can't reach your computer: run
 `npm run jobs:dev` next to `npm run dev` (needs `JOBS_SECRET` in
 `.env.local`). `npm run jobs:dev -- --once` runs a single tick.
 
+### Live inbox updates (Supabase Realtime)
+
+Nothing to set up: `npm run db:deploy` adds the database triggers that
+broadcast inbox changes and the policy that lets only a workspace's members
+receive them (private channels). Optional hardening: in the Supabase
+dashboard, Realtime → Settings, turn off **Allow public access** so only
+private channels can be joined; the app works either way.
+
 ### Email (not set up yet)
 
 The app sends no email of its own yet. Invitations show a link to copy

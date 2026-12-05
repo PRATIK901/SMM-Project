@@ -33,6 +33,12 @@ adapters never touch the database: services call them and store results.
   profiles that would be dropped and asks before saving.
 - **Publishing media:** `uploadMedia` gets a `readBytes()` function instead
   of bytes, so adapters that don't need the file (Demo) never download it.
+- **Messages** (`ProviderMessage`) use the doc's Message Fields: fill
+  `fromProfilePicture` and `visualMedia` (`{ mediaUrl, mediaType }`) only
+  where the network provides them. DM media URLs may be null (the doc says
+  they don't work); the inbox shows a placeholder.
+- **Reply and like** are shown in the inbox only when `capabilities()`
+  says so (and, for replies, the doc has a reply type for the post type).
 - **Rate limits:** a real adapter may implement `rateLimits(network)`,
   returning token buckets (capacity, refill per second, per provider or per
   profile) taken from that network's official docs. Background jobs take a

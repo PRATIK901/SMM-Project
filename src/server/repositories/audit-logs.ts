@@ -31,6 +31,22 @@ export async function recordAuditLog(entry: AuditEntry, db?: Db) {
   });
 }
 
+/** Several entries in one insert (e.g. one per message of a bulk action). */
+export async function recordAuditLogs(entries: AuditEntry[], db?: Db) {
+  if (entries.length === 0) return 0;
+  const { count } = await resolveDb(db).auditLog.createMany({
+    data: entries.map((entry) => ({
+      workspaceId: entry.workspaceId,
+      actorId: entry.actorId,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId ?? null,
+      metadata: entry.metadata,
+    })),
+  });
+  return count;
+}
+
 /**
  * A workspace's audit log, newest first. Never includes account-level (null)
  * rows. `before` pages backwards: pass the last row's createdAt and id.

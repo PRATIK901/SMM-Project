@@ -168,7 +168,6 @@ async function Content({ searchParams }: PageProps<"/app/publishing/sent">) {
                 <TableCell className="text-sm whitespace-nowrap">
                   {message ? (
                     <span className="flex flex-col gap-1">
-                      {/* The message view arrives with the Inbox (Part 9). */}
                       <Link
                         href={`/app/inbox?message=${message.id}`}
                         className="underline"

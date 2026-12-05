@@ -67,7 +67,7 @@ INBOX / MESSAGES
   SocialProfile 1─* Message
   Message ?─* Message                 (parentMessage → replies)
   PublishingPost ?─* Message          (messages sent from a post)
-  Message 1─* MessageAction *─? User  (REPLY / TAG / LIKE / COMPLETE)
+  Message 1─* MessageAction *─? User  (REPLY / TAG / LIKE / COMPLETE, + app CASE)
   Message *─* Tag                     [message_tags]
   Message 1─* PostMetricLifetime      (lifetime.* snapshots)
 
@@ -108,7 +108,7 @@ PLATFORM
 | Publishing | `PublishingPostMedia` (publishing_post_media)           | position, facebookUniversalVideoId (≤ 255 chars), facebookCustomLabels (≤ 25 × ≤ 255 chars)                                                                                                                          |
 | Publishing | `PostDelivery` (post_deliveries)                        | type SCHEDULED, deliveryStatus, scheduledTime (whole minute, UTC), publishedMessageId, errorMessage                                                                                                                  |
 | Inbox      | `Message` (messages)                                    | guid, profile, network, postType, postCategory, contentCategory, text, title, permaLink, from.\*, createdTime, languageCode, visualMedia, clickthroughLink, hashtags, reviewRatings, parent, publishing post, sentBy |
-| Inbox      | `MessageAction` (message_actions)                       | type REPLY / TAG / LIKE / COMPLETE, actor, actionTime; activity_metadata and action_last_update_time are computed from these                                                                                         |
+| Inbox      | `MessageAction` (message_actions)                       | type REPLY / TAG / LIKE / COMPLETE (the doc's actions) or CASE (app: put in a case), actor, actionTime; activity_metadata and action_last_update_time are computed from the doc's four only                          |
 | Cases      | `Case` (cases)                                          | type (nullable), priority, status OPEN / ON_HOLD / CLOSED, queue, group, assignedBy, createdBy, createdTime, updatedTime, latestActivityTime, lastClosedTime                                                         |
 | Cases      | `CaseMessage`, `CaseTag`, `CaseComment`, `CaseAssignee` | direction RECEIVED / SENT + isAnchor; tag + updatedBy/Time; comment body + author; assigned users                                                                                                                    |
 | Analytics  | `ProfileMetricDaily` (profile_metrics_daily)            | profile, date, metrics JSON keyed by the doc's exact keys                                                                                                                                                            |
@@ -135,6 +135,8 @@ Metric keys, labels and formulas for each network are in
 | SocialProfile                                 | `connectionStatus`, `providerKey`, `accessTokenEncrypted`, `refreshTokenEncrypted`, `tokenExpiresAt`, `lastSyncedAt` | provider adapter plumbing; tokens are AES-256-GCM encrypted (`src/server/crypto/encryption.ts`), demo profiles have none                                                  |
 | SocialProfile, Group                          | `demoData`                                                                                                           | marks what "Load demo data" created, so "Clear demo data" removes only that (Part 5)                                                                                      |
 | Job, RateLimitBucket                          | whole tables                                                                                                         | background jobs and providers' rate limits (Part 8); not in the reference doc                                                                                             |
+| MessageAction.type CASE                       | enum value                                                                                                           | the inbox's Create case / Add to case writes an action too; it never counts for activity_metadata or action_last_update_time (Part 9)                                     |
+| Message.visualMedia keys                      | `media_url`, `media_type` per entry                                                                                  | the doc's visual_media example keys; stored as given so a URL may be null (DM media, per the doc)                                                                         |
 | PublishingPostNetworkText                     | whole table (`network`, `text`)                                                                                      | the doc's text "(optional - per network)": one override per network on a post (Part 7)                                                                                    |
 | MediaAsset                                    | `storagePath`, `uploadedById`                                                                                        | our own storage: `<workspaceId>/<mediaId>` in the private Supabase bucket; `contentType` comes from the file's bytes; `expiresAt` stays null (library files don't expire) |
 | PostDelivery                                  | `publishedMessageId`, `errorMessage`; statuses PUBLISHING / PUBLISHED / FAILED                                       | our publishing pipeline (the doc shows only PENDING)                                                                                                                      |
@@ -181,3 +183,19 @@ in Bio Clicks", and the doc's vendor "default" marker before a formula becomes
 `npm run db:seed` upserts the plans from `src/config/plans.ts`: FREE, STARTER,
 PRO and AGENCY. **These are placeholders** (price 0, no limits) until real
 values are given. It seeds nothing else.
+
+## 8. Live updates (Supabase Realtime)
+
+Migration `20261209090100_inbox_realtime`:
+
+- Statement-level triggers `messages_broadcast_insert` and
+  `messages_broadcast_update` on `messages` call
+  `app_private.broadcast_inbox_changes()`, which sends one private
+  broadcast per workspace per statement with `realtime.send()` on the topic
+  `inbox:<workspaceId>`. Payload: `count`, `messageIds` (up to 50),
+  `parentIds` (up to 50). No message content.
+- Policy "workspace members receive inbox broadcasts" on
+  `realtime.messages` (SELECT, `authenticated`): the topic must be
+  `inbox:<uuid>` and the signed-in user (`auth.uid()` = `users.authUserId`)
+  a member of that workspace, checked by the security definer function
+  `app_private.can_receive_inbox_topic(topic)`.

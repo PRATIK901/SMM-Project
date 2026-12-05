@@ -19,7 +19,11 @@ import {
   postTypesFor,
   replyPostTypeFor,
 } from "../networks";
-import type { ProfileContext, ProviderMessage } from "../types";
+import type {
+  ProfileContext,
+  ProviderMessage,
+  ProviderVisualMedia,
+} from "../types";
 import {
   ALERT_TEXTS,
   COMMENT_TEXTS,
@@ -89,6 +93,49 @@ function person(rng: Random) {
   };
 }
 
+/**
+ * Demo pictures and media are served by the app itself
+ * (/api/demo-media/<name>.svg); nothing is fetched from a network. Derived
+ * from the guid, not the day's random stream, so existing demo messages
+ * keep their texts.
+ */
+export const DEMO_MEDIA_PATH = "/api/demo-media";
+
+function initials(name: string | null) {
+  const letters = (name ?? "")
+    .split(/\s+/)
+    .map((w) => w.match(/[A-Za-z]/)?.[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return letters || "U";
+}
+
+function demoPicture(seed: string, name: string | null) {
+  return `${DEMO_MEDIA_PATH}/avatar-${hashSeed("avatar", seed).toString(36)}-${initials(name)}.svg`;
+}
+
+function demoVisualMedia(
+  guid: string,
+  kind: MessageKind,
+  category: ContentCategory | null,
+): ProviderVisualMedia[] {
+  const seed = hashSeed("media", guid);
+  const item = (type: "PHOTO" | "VIDEO", i: number): ProviderVisualMedia => ({
+    mediaUrl: `${DEMO_MEDIA_PATH}/${type.toLowerCase()}-${hashSeed(seed, i).toString(36)}.svg`,
+    mediaType: type,
+  });
+  if (kind === "DM") {
+    // The doc: DM media URLs are nonfunctional. Some demo DMs carry a photo
+    // with no usable URL, so the inbox shows its placeholder.
+    return seed % 4 === 0 ? [{ mediaUrl: null, mediaType: "PHOTO" }] : [];
+  }
+  if (category === "PHOTO") return [item("PHOTO", 0)];
+  if (category === "VIDEO") return [item("VIDEO", 0)];
+  if (category === "ALBUM") return [0, 1, 2].map((i) => item("PHOTO", i));
+  return [];
+}
+
 interface Build {
   profile: ProfileContext;
   type: PostType;
@@ -132,6 +179,12 @@ export function buildMessage(b: Build): ProviderMessage {
     fromScreenName: hasMessageField(network, "from.screen_name")
       ? fromScreenName
       : null,
+    fromProfilePicture: hasMessageField(network, "from.profile_picture")
+      ? demoPicture(
+          b.sentByProfile ? profileGuid(b.profile) : (b.author?.guid ?? b.guid),
+          fromName,
+        )
+      : null,
     createdTime: b.createdTime,
     languageCode: b.sentByProfile ? "en" : b.rng.pick(LANGUAGES),
     hashtags:
@@ -163,6 +216,9 @@ export function buildMessage(b: Build): ProviderMessage {
       isOwnPost && hasMessageField(network, "pinterest.board_name")
         ? b.rng.pick(PINTEREST_BOARDS)
         : null,
+    visualMedia: hasMessageField(network, "visual_media")
+      ? demoVisualMedia(b.guid, kind, category)
+      : [],
     parentGuid: b.parentGuid ?? null,
     sentByProfile: b.sentByProfile,
   };
