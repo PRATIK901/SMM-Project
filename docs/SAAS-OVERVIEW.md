@@ -4,7 +4,7 @@ A living description of the SaaS as it exists **right now**. It is updated at
 the end of every build part (see CLAUDE.md, rule 8). "Socialdesk" is a
 placeholder name set in `src/config/brand.ts`.
 
-_Last updated: Part 5 — social profiles, provider adapters and demo data (2026-12-05)._
+_Last updated: Part 6 — media library on Supabase Storage (2026-12-05)._
 
 ---
 
@@ -25,6 +25,7 @@ third-party social media management API, and it uses the reference spec in
 | 3    | Authentication, onboarding, workspaces, access control                                                      | Done   |
 | 4    | App shell, settings (general, users, groups, tags, teams, queues), invitations, permissions, audit log page | Done   |
 | 5    | Provider adapter layer, Demo provider, Settings → Profiles, token encryption, plan limit, demo data         | Done   |
+| 6    | Media library: private Supabase Storage bucket and policies, uploads checked by bytes, URL import           | Done   |
 
 ## 3. Features available to users
 
@@ -74,7 +75,7 @@ third-party social media management API, and it uses the reference spec in
   out.
 - **Theme:** light and dark mode via `next-themes` (class on `<html>`), using
   the light/dark palettes in `src/config/brand.ts`.
-- Publishing, Inbox, Cases, Reports, Listening and Media are "Coming soon"
+- Publishing, Inbox, Cases, Reports and Listening are "Coming soon"
   placeholders.
 
 **Dashboard (`/app`)**: welcome message, current workspace and role, plan,
@@ -95,6 +96,49 @@ trial status and trial end date (in the workspace's time zone).
 - **Clear demo data** removes exactly that (profiles marked `demoData`, the
   demo group and its posts, topics and cases). Profiles added one by one on
   the Profiles page are kept.
+
+**Media library (`/app/media`)**
+
+- Everyone in the workspace can see it; members, admins and owners can upload
+  and delete (the "publishing" permission).
+- **Grid** of files, newest first, 48 at a time ("Show more"): thumbnail,
+  file name, type (Photo / Video / Document), size, date added and who added
+  it. Thumbnails are short-lived signed URLs (1 hour): PNG, GIF, WebP, JPEG
+  and AVIF show the image, videos show their first frame, everything else
+  (HEIC/HEIF, PDF, subtitles, or a video the browser can't play) shows an
+  icon.
+- **Upload** by drag and drop or "choose files" (several at once, one after
+  another, with progress). Accepted types are exactly the reference doc's
+  supported media types table (21 content types). The type is decided by the
+  file's **bytes**, not its name or the browser's guess: a text file named
+  `.png` is refused, and a PDF named `.jpg` is stored as a PDF.
+  - The browser checks the bytes first, then uploads straight to Supabase
+    Storage as the signed-in user; the server then re-reads the stored
+    file's first 4 KiB and real size and only then adds it to the library.
+    A file that fails is deleted from storage again.
+  - Files up to 50 MiB go up in one request. Larger files would use
+    Supabase's resumable (TUS) upload, in 6 MB chunks as Supabase requires,
+    **but this project's limit is 50 MiB** (measured; Free plan), so larger
+    files are refused with "The largest file you can upload is 50 MiB". On a
+    paid plan, raise the global limit in the Supabase dashboard and
+    `MEDIA_MAX_FILE_SIZE_MB`, then rerun `npm run storage:setup`.
+- **Upload from a URL:** the server downloads a public http(s) file (30-second
+  limit, 50 MiB cap, at most 3 redirects), checks its bytes and stores it. It
+  refuses links that resolve to private, loopback, link-local or reserved
+  addresses (checked again on every redirect), and links with a user name or
+  password. The file name comes from `Content-Disposition` or the URL.
+- **Search** by file name (case-insensitive) and **filter** by type; both
+  live in the URL (`?q=…&type=PHOTO|VIDEO|DOCUMENT`).
+- **Delete** (after a confirm) is refused while a scheduled post uses the
+  file (any delivery still pending or publishing): "It's used by 1 scheduled
+  post. Remove it from that post first." Otherwise the file is removed from
+  any draft or sent post that used it, then deleted from the library and
+  from storage.
+- **Media rules note** (on the page, and ready for the post composer):
+  each network has its own media rules, and files are posted as uploaded,
+  never converted, as the reference doc says. No per-network limits are
+  invented: providers get an optional `validateMedia` hook (see section 6)
+  that a real network adapter fills in from that network's docs.
 
 **Settings (`/app/settings/*`, admins and owners; checked on the server)**
 
@@ -173,6 +217,8 @@ trial status and trial end date (in the workspace's time zone).
 - Queues: `queue.created`, `queue.updated`, `queue.deleted`.
 - Profiles: `profile.connected`, `profile.disconnected`, `profile.removed`.
 - Demo data: `demo_data.loaded`, `demo_data.cleared`.
+- Media: `media.uploaded`, `media.imported` (from a URL, with the URL),
+  `media.deleted`.
 
 Labels for all of these are in `src/lib/audit/actions.ts`. Each change and its
 audit entry are written in the same database transaction.
@@ -182,7 +228,7 @@ audit entry are written in the same database transaction.
 | Permission                                                           | Viewer | Member | Admin | Owner |
 | -------------------------------------------------------------------- | :----: | :----: | :---: | :---: |
 | View the workspace                                                   |   ✓    |   ✓    |   ✓   |   ✓   |
-| Publishing, inbox, cases                                             |        |   ✓    |   ✓   |   ✓   |
+| Publishing, inbox, cases, media uploads and deletes                  |        |   ✓    |   ✓   |   ✓   |
 | Settings (general, profiles, groups, tags, teams, queues), demo data |        |        |   ✓   |   ✓   |
 | Users (invite, change role, remove)                                  |        |        |   ✓   |   ✓   |
 | Billing, delete workspace, audit log                                 |        |        |       |   ✓   |
@@ -191,27 +237,28 @@ Only an owner can grant OWNER, or act on an owner.
 
 ## 4. Pages / routes
 
-| Route                                                                                         | Access         | What it shows                                                                           |
-| --------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------- |
-| `/`                                                                                           | public         | Landing (app name, tagline, "Get started" and "Log in")                                 |
-| `/signup`                                                                                     | signed out     | Sign-up form + Google; "Check your email" state; honours `?next=` (used by invitations) |
-| `/login`                                                                                      | signed out     | Log-in form + Google; honours `?next=` return URL                                       |
-| `/forgot-password`                                                                            | public         | Request a password-reset email                                                          |
-| `/reset-password`                                                                             | via email link | Set a new password (needs the recovery session from the link)                           |
-| `/auth/callback`                                                                              | route handler  | Finishes Google sign-in and email links (`code` or `token_hash`)                        |
-| `/onboarding`                                                                                 | signed in      | Create a workspace (`?new=1` to create another)                                         |
-| `/invite/[token]`                                                                             | public         | Accept an invitation (see Users settings)                                               |
-| `/app`                                                                                        | member         | Dashboard; Load / Clear demo data (admin, owner)                                        |
-| `/app/publishing`, `/app/inbox`, `/app/cases`, `/app/reports`, `/app/listening`, `/app/media` | member         | "Coming soon" placeholders                                                              |
-| `/app/settings`                                                                               | —              | Redirects to `/app/settings/general` (`next.config.ts`)                                 |
-| `/app/settings/general`                                                                       | admin, owner   | Workspace name and time zone                                                            |
-| `/app/settings/users`                                                                         | admin, owner   | Members, invitations                                                                    |
-| `/app/settings/profiles`                                                                      | admin, owner   | Social profiles: connect (demo), status, sync, disconnect, remove                       |
-| `/app/settings/groups`                                                                        | admin, owner   | Groups and their profiles                                                               |
-| `/app/settings/tags`                                                                          | admin, owner   | Tags                                                                                    |
-| `/app/settings/teams`                                                                         | admin, owner   | Teams and their members                                                                 |
-| `/app/settings/queues`                                                                        | admin, owner   | Queues and their teams                                                                  |
-| `/app/settings/audit-log`                                                                     | owner          | Audit log (`?before=` pages back)                                                       |
+| Route                                                                           | Access                                 | What it shows                                                                           |
+| ------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/`                                                                             | public                                 | Landing (app name, tagline, "Get started" and "Log in")                                 |
+| `/signup`                                                                       | signed out                             | Sign-up form + Google; "Check your email" state; honours `?next=` (used by invitations) |
+| `/login`                                                                        | signed out                             | Log-in form + Google; honours `?next=` return URL                                       |
+| `/forgot-password`                                                              | public                                 | Request a password-reset email                                                          |
+| `/reset-password`                                                               | via email link                         | Set a new password (needs the recovery session from the link)                           |
+| `/auth/callback`                                                                | route handler                          | Finishes Google sign-in and email links (`code` or `token_hash`)                        |
+| `/onboarding`                                                                   | signed in                              | Create a workspace (`?new=1` to create another)                                         |
+| `/invite/[token]`                                                               | public                                 | Accept an invitation (see Users settings)                                               |
+| `/app`                                                                          | member                                 | Dashboard; Load / Clear demo data (admin, owner)                                        |
+| `/app/publishing`, `/app/inbox`, `/app/cases`, `/app/reports`, `/app/listening` | member                                 | "Coming soon" placeholders                                                              |
+| `/app/media`                                                                    | member (upload, delete: member and up) | Media library (`?q=`, `?type=`, `?limit=`)                                              |
+| `/app/settings`                                                                 | —                                      | Redirects to `/app/settings/general` (`next.config.ts`)                                 |
+| `/app/settings/general`                                                         | admin, owner                           | Workspace name and time zone                                                            |
+| `/app/settings/users`                                                           | admin, owner                           | Members, invitations                                                                    |
+| `/app/settings/profiles`                                                        | admin, owner                           | Social profiles: connect (demo), status, sync, disconnect, remove                       |
+| `/app/settings/groups`                                                          | admin, owner                           | Groups and their profiles                                                               |
+| `/app/settings/tags`                                                            | admin, owner                           | Tags                                                                                    |
+| `/app/settings/teams`                                                           | admin, owner                           | Teams and their members                                                                 |
+| `/app/settings/queues`                                                          | admin, owner                           | Queues and their teams                                                                  |
+| `/app/settings/audit-log`                                                       | owner                                  | Audit log (`?before=` pages back)                                                       |
 
 Settings pages check the permission on the server and show a "You don't have
 access" notice to other roles; the data is not loaded for them.
@@ -254,6 +301,18 @@ are applied to Supabase.
   (sign-up, sign-in). Workspace audit queries always filter by workspace.
 - **Demo data markers:** `SocialProfile.demoData` and `Group.demoData` mark
   what "Load demo data" created, so "Clear demo data" removes only that.
+- **Media files** live in a private Supabase Storage bucket (one per
+  environment, `SUPABASE_STORAGE_BUCKET`) at `<workspaceId>/<mediaId>`.
+  `MediaAsset` keeps the path, content type (from the bytes), size, original
+  file name, `mediaType` and uploader. No schema change was needed.
+- **Storage policies** (created by `npm run storage:setup`, see
+  `scripts/storage-setup-sql.ts`) on `storage.objects` for that bucket: any
+  member of the workspace named by the path's first folder can read;
+  owners, admins and members can upload and delete; nobody can overwrite.
+  The role is looked up by `app_private.storage_workspace_role()`, a
+  `SECURITY DEFINER` function in a schema the Data API doesn't expose. The
+  bucket is private, limited to the 21 documented content types and to
+  `MEDIA_MAX_FILE_SIZE_MB`.
 - **Social profile tokens** (`accessTokenEncrypted`, `refreshTokenEncrypted`)
   are AES-256-GCM encrypted with `ENCRYPTION_KEY`, bound to the profile id
   and slot. Demo profiles store none. They are never selected for pages.
@@ -262,7 +321,8 @@ are applied to Supabase.
   be on a team, and removing a member removes them from every team.
 - **Repositories** (`src/server/repositories/`): users, memberships,
   invitations, workspaces, plans, subscriptions, audit logs, groups, tags,
-  teams, queues, social profiles, messages, metrics, deliveries, demo data.
+  teams, queues, social profiles, messages, metrics, deliveries, demo data,
+  media.
   - Every query filters by `workspaceId`, and updates and deletes are
     `updateMany`/`deleteMany` scoped to the workspace, so an id from another
     workspace matches nothing.
@@ -282,7 +342,10 @@ results.
   `completeConnect` (OAuth), `refreshCredentials`, `listProfiles`,
   `publish(delivery)`, `uploadMedia`, `fetchMessages(since)`, `sendReply`,
   `likeMessage`, `fetchProfileMetrics(date range)`, `fetchPostMetrics(messages)`
-  and `capabilities(network)`.
+  and `capabilities(network)`, plus an optional `validateMedia(network, media)`
+  for per-network media rules. No provider implements it yet (the Demo
+  provider deliberately doesn't), so `validateMediaForNetwork()` returns no
+  issues until a real adapter brings the network's documented limits.
 - **Capabilities are honest.** The UI shows only the actions a profile's
   capabilities allow, and calling an unsupported method throws
   `UnsupportedCapabilityError`; nothing is faked.
@@ -354,27 +417,29 @@ there is a user.
 
 ## 8. Technical building blocks in place
 
-| Area             | What exists                                                                                                                                                                                                                                                                          | Where                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                                                                             | `src/app`                                                                                                   |
-| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode                                                                  | `src/components/ui`, `src/components/providers`                                                             |
-| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                                                                                 | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
-| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                                                                                  | `src/server/email/send-email.ts`                                                                            |
-| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                                                                               | `src/config/brand.ts`, `public/brand/`                                                                      |
-| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                                                                           | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
-| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                                                                                     | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
-| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                                                                         | `prisma/`, `src/config/plans.ts`                                                                            |
-| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                                                                          | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
-| Env validation   | Zod-validated public and server env                                                                                                                                                                                                                                                  | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
-| Client data      | TanStack Query provider                                                                                                                                                                                                                                                              | `src/components/providers/app-providers.tsx`                                                                |
-| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                                                                       | `src/lib/dates.ts`                                                                                          |
-| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                                                                              | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
-| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation, encryption, provider tables vs the doc, Demo provider); Playwright smoke, auth and workspace-admin tests (test accounts auto-deleted); live-DB isolation and settings-service tests | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
+| Area             | What exists                                                                                                                                                                                                                                                                                                                                                                                                       | Where                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                                                                                                                                                                                                          | `src/app`                                                                                                   |
+| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode                                                                                                                                                                                               | `src/components/ui`, `src/components/providers`                                                             |
+| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                                                                                                                                                                                                              | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
+| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                                                                                                                                                                                                               | `src/server/email/send-email.ts`                                                                            |
+| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                                                                                                                                                                                                            | `src/config/brand.ts`, `public/brand/`                                                                      |
+| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                                                                                                                                                                                                        | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
+| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                                                                                                                                                                                                                  | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
+| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                                                                                                                                                                                                      | `prisma/`, `src/config/plans.ts`                                                                            |
+| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                                                                                                                                                                                                       | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
+| Env validation   | Zod-validated public and server env                                                                                                                                                                                                                                                                                                                                                                               | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
+| Media storage    | Private bucket + policies (`npm run storage:setup`), byte sniffing for the 21 doc types, browser upload (single request or TUS), safe URL download, signed preview URLs                                                                                                                                                                                                                                           | `scripts/setup-storage.ts`, `src/lib/media`, `src/server/services/media`, `src/components/media`            |
+| Client data      | TanStack Query provider                                                                                                                                                                                                                                                                                                                                                                                           | `src/components/providers/app-providers.tsx`                                                                |
+| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                                                                                                                                                                                                    | `src/lib/dates.ts`                                                                                          |
+| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                                                                                                                                                                                                           | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
+| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation, encryption, provider tables vs the doc, Demo provider, media types vs the doc, byte sniffing, URL download guard); Playwright smoke, auth, workspace-admin, profiles and media tests (test accounts auto-deleted); live-DB isolation, settings-service, profile and media tests (including the storage policies) | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
 
 ## 9. Environment variables
 
-Parts 3 to 5 add no required variables. Part 5 adds `ENCRYPTION_KEY`, optional
-until a real network stores tokens. The Supabase dashboard settings auth needs
+Part 5 adds `ENCRYPTION_KEY`, optional until a real network stores tokens.
+Part 6 adds `SUPABASE_STORAGE_BUCKET` (required) and `MEDIA_MAX_FILE_SIZE_MB`
+(read only by `npm run storage:setup`). The Supabase dashboard settings auth needs
 (redirect URLs, Google provider, password length) are in `README.md`, step 4.
 
 | Variable                               | Used by            | Purpose                                                           |
@@ -384,6 +449,8 @@ until a real network stores tokens. The Supabase dashboard settings auth needs
 | `DATABASE_URL`                         | app, seed, test:db | Pooled Postgres connection (6543)                                 |
 | `DIRECT_URL`                           | Prisma CLI         | Direct Postgres connection (5432)                                 |
 | `ENCRYPTION_KEY` (optional for now)    | server             | 32-byte base64 key encrypting stored network tokens (AES-256-GCM) |
+| `SUPABASE_STORAGE_BUCKET`              | server, setup      | This environment's private media bucket, e.g. `media-development` |
+| `MEDIA_MAX_FILE_SIZE_MB`               | storage:setup      | Bucket's per-file limit; can't exceed the project's global limit  |
 | `PLAYWRIGHT_PORT` (optional)           | e2e tests          | Port for the test dev server                                      |
 | `PLAYWRIGHT_BASE_URL` (optional)       | e2e tests          | Test an already running deployment                                |
 | `E2E_EMAIL_DOMAIN` (optional)          | e2e tests          | Domain for throwaway test accounts (default `example.com`)        |
@@ -412,5 +479,20 @@ later parts, without copying its branding):
 - **Filter syntax:** `field.op(values)` with `eq`, `neq`, `gt`, `gte`, `lt`,
   `lte`, `in` (with `..` inclusive and `...` exclusive ranges), `exists`, `match`.
 - **Media rules:** supported MIME types, 50 MiB single upload, 5 MiB multipart
-  chunks, 24-hour retention for unused uploads.
+  chunks, 24-hour retention for unused uploads. These describe that API's own
+  upload service; our library uses the content types, the 50 MiB
+  single-request size and media_type, and stores files on Supabase instead
+  (no 24-hour expiry: `MediaAsset.expiresAt` stays null).
 - **Cases:** type, priority, status, queue, assignees, tags, linked messages.
+
+## 11. Known gaps
+
+- **Abandoned uploads:** if a browser uploads a file but never finishes
+  (closes the tab before the server check), the file stays in storage with no
+  library entry. A cleanup job will come with the background-jobs part.
+- **Deleting storage files outside the app** needs the Storage API (deleting
+  rows in SQL leaves the bytes). Workspace deletion doesn't exist yet; when
+  it does, it must remove the workspace's folder through the Storage API.
+- **Files over 50 MiB** can't be uploaded on the current (Free) Supabase
+  plan; the resumable path is in place for a higher limit but has only been
+  checked against Supabase's responses, not with a real large upload.

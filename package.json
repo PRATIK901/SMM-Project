@@ -21,6 +21,7 @@
     "postinstall": "prisma generate",
     "db:seed": "prisma db seed",
     "test:db": "vitest run --config vitest.db.config.mts",
+    "storage:setup": "tsx scripts/setup-storage.ts",
     "metrics:generate": "tsx scripts/generate-metrics-catalog.ts && prettier --write src/lib/metrics/catalog.ts"
   },
   "dependencies": {
@@ -46,6 +47,7 @@
     "server-only": "^0.0.1",
     "shadcn": "^4.24.0",
     "sonner": "^2.0.8",
+    "tus-js-client": "^4.3.1",
     "tw-animate-css": "^1.4.0",
     "zod": "^4.6.7"
   },

@@ -22,6 +22,12 @@ adapters never touch the database: services call them and store results.
   official API documentation is in the repo: never invent endpoints, scopes,
   fields or limits (CLAUDE.md rule 2). Then implement the placeholder and add
   it to `REAL_PROVIDERS`.
+- **Media rules per network:** `validateMedia(network, media)` is optional.
+  A real adapter fills it in from that network's documented limits (types,
+  sizes, counts, lengths); the post composer will call it through
+  `validateMediaForNetwork()` before scheduling. Files are never transcoded,
+  so a file that breaks a rule must be replaced. The Demo provider leaves it
+  out instead of inventing limits.
 - **Tokens** returned by `completeConnect` / `refreshCredentials` are stored
   encrypted (AES-256-GCM, `src/server/crypto/encryption.ts`). Demo profiles
   have none.

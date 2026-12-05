@@ -41,6 +41,8 @@ ESLint · Prettier.
    | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true` |
    | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)       |
    | `ENCRYPTION_KEY` (optional for now)    | Generate it (below). Encrypts stored social network tokens              |
+   | `SUPABASE_STORAGE_BUCKET`              | Your choice, one per environment, e.g. `media-development`              |
+   | `MEDIA_MAX_FILE_SIZE_MB`               | Storage → Settings → global file size limit (Free plan: 50)             |
 
    Put your database password into both connection strings. Generate
    `ENCRYPTION_KEY` with
@@ -57,6 +59,18 @@ ESLint · Prettier.
 
    The plans in `src/config/plans.ts` are placeholders. Edit them, then run
    `npm run db:seed` again (it updates existing plans).
+
+   Then create the private media bucket and its storage policies (safe to
+   run again, e.g. after changing `MEDIA_MAX_FILE_SIZE_MB`):
+
+   ```bash
+   npm run storage:setup
+   ```
+
+   `MEDIA_MAX_FILE_SIZE_MB` can't be higher than the project's global file
+   size limit (Dashboard → Storage → Settings). Supabase's docs: Free
+   projects are capped at 50 MB; Pro and up can raise it. This project was
+   measured at exactly 50 MiB (52,428,800 bytes).
 
 4. **Configure Supabase Auth** (Dashboard → Authentication).
 
@@ -101,6 +115,15 @@ Profiles → "Connect a profile" → "Add demo profile", or "Load demo data" on
 Home. A real network is added only once its official API documentation is
 supplied; see `src/providers/README.md`.
 
+### Media library
+
+Files live in the private bucket named by `SUPABASE_STORAGE_BUCKET`, at
+`<workspaceId>/<mediaId>`. Storage policies let only that workspace's members
+read them and only members and up upload or delete. Accepted types are the 21
+in the reference doc's supported media types table, checked by the file's
+bytes. Up to 50 MiB uploads in one request; larger files use Supabase's
+resumable upload once the bucket limit allows them.
+
 ### Email (not set up yet)
 
 The app sends no email of its own yet. Invitations show a link to copy
@@ -130,6 +153,7 @@ emails (confirmation, password reset).
 | `npm run db:seed`          | Upsert the plans from `src/config/plans.ts`          |
 | `npm run test:db`          | Tenant-isolation tests on the live DB (rolled back)  |
 | `npm run metrics:generate` | Regenerate the metric catalog from the reference doc |
+| `npm run storage:setup`    | Create/update the media bucket and storage policies  |
 
 ## Folder structure
 
@@ -142,6 +166,7 @@ src/
   server/         server-only code: db, env, services/, repositories/
   providers/      social network adapters: interface, registry, Demo provider, placeholders
   proxy.ts        Next.js 16 proxy (formerly middleware): Supabase session refresh
+scripts/          metric catalog generator, storage bucket setup
 prisma/           schema.prisma and migrations
 prisma7.config.ts Prisma CLI config (uses DIRECT_URL)
 tests/unit        Vitest

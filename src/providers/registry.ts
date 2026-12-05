@@ -9,7 +9,12 @@
 import type { Network } from "@/generated/prisma/enums";
 
 import { DEMO_PROVIDER_KEY, demoProvider } from "./demo/demo-provider";
-import type { Capabilities, SocialProvider } from "./types";
+import type {
+  Capabilities,
+  MediaForValidation,
+  MediaValidationIssue,
+  SocialProvider,
+} from "./types";
 
 export const REAL_PROVIDERS: Partial<Record<Network, SocialProvider>> = {};
 
@@ -34,6 +39,20 @@ export function capabilitiesFor(
   network: Network,
 ): Capabilities {
   return getProvider(providerKey, network).capabilities(network);
+}
+
+/**
+ * The network's media problems for a post, from its provider's
+ * `validateMedia` hook. No hook (the Demo provider, for now) means no checks:
+ * per-network limits are never invented.
+ */
+export function validateMediaForNetwork(
+  providerKey: string,
+  network: Network,
+  media: MediaForValidation[],
+): MediaValidationIssue[] {
+  const provider = getProvider(providerKey, network);
+  return provider.validateMedia?.(network, media) ?? [];
 }
 
 export { DEMO_PROVIDER_KEY, demoProvider };

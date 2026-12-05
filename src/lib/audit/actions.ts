@@ -35,6 +35,9 @@ export const AUDIT_ACTION_LABELS = {
   "profile.removed": "Removed a social profile",
   "demo_data.loaded": "Loaded demo data",
   "demo_data.cleared": "Cleared demo data",
+  "media.uploaded": "Uploaded a media file",
+  "media.imported": "Added a media file from a URL",
+  "media.deleted": "Deleted a media file",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;

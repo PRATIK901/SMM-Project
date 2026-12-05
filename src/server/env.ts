@@ -16,6 +16,17 @@ const serverEnvSchema = z.object({
    * src/server/crypto/encryption.ts when it is used.
    */
   ENCRYPTION_KEY: z.string().min(1).optional(),
+  /**
+   * Private Supabase Storage bucket for the media library, one per
+   * environment (e.g. media-development, media-production). Created with its
+   * policies by `npm run storage:setup`.
+   */
+  SUPABASE_STORAGE_BUCKET: z
+    .string()
+    .regex(
+      /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/,
+      "Use 3-63 lowercase letters, digits and hyphens.",
+    ),
   // DIRECT_URL is intentionally absent: only the Prisma CLI reads it
   // (prisma7.config.ts), so the running app must not require it.
 });

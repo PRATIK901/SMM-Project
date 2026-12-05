@@ -95,6 +95,21 @@ export interface MediaToUpload {
   bytes: Uint8Array;
 }
 
+/** A library file a post wants to use, for per-network media checks. */
+export interface MediaForValidation {
+  mediaType: "PHOTO" | "VIDEO" | "DOCUMENT";
+  contentType: string;
+  sizeBytes: number;
+  filename: string;
+}
+
+/** A problem a network has with a post's media. */
+export interface MediaValidationIssue {
+  /** Index into the media list, or null for the media as a whole. */
+  mediaIndex: number | null;
+  message: string;
+}
+
 export interface UploadedMedia {
   /** The network's id for the uploaded file. */
   nativeMediaId: string;
@@ -172,6 +187,18 @@ export interface SocialProvider {
     profile: ProfileContext,
     media: MediaToUpload,
   ): Promise<UploadedMedia>;
+
+  /**
+   * Per-network media rules (formats, sizes, counts, lengths), checked before
+   * a post is scheduled. Optional: a real provider fills it in from that
+   * network's official docs. Files are never transcoded, so a file that
+   * breaks a rule must be replaced by the user. The Demo provider leaves it
+   * out rather than invent limits.
+   */
+  validateMedia?(
+    network: Network,
+    media: MediaForValidation[],
+  ): MediaValidationIssue[];
 
   /** Messages created at or after `since` (and before `until`). */
   fetchMessages(
