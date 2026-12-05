@@ -21,6 +21,7 @@ export interface QueueInput {
   name: string;
   description: string | null;
   teamIds: string[];
+  autoAssign?: boolean;
 }
 
 async function checkTeams(actor: Actor, teamIds: string[], db: Db) {
@@ -39,7 +40,11 @@ export async function createWorkspaceQueue(actor: Actor, input: QueueInput) {
     const teamIds = await checkTeams(actor, input.teamIds, tx);
     const queue = await createQueue(
       actor.workspaceId,
-      { name: input.name, description: input.description },
+      {
+        name: input.name,
+        description: input.description,
+        autoAssign: input.autoAssign,
+      },
       tx,
     );
     await setQueueTeams(actor.workspaceId, queue.id, teamIds, tx);
@@ -48,7 +53,11 @@ export async function createWorkspaceQueue(actor: Actor, input: QueueInput) {
       actor,
       "queue.created",
       { type: "queue", id: queue.id },
-      { name: queue.name, teams: teamIds.length },
+      {
+        name: queue.name,
+        teams: teamIds.length,
+        autoAssign: input.autoAssign,
+      },
     );
     return queue;
   });
@@ -65,7 +74,11 @@ export async function updateWorkspaceQueue(
     await updateQueue(
       actor.workspaceId,
       input.id,
-      { name: input.name, description: input.description },
+      {
+        name: input.name,
+        description: input.description,
+        autoAssign: input.autoAssign,
+      },
       tx,
     );
     await setQueueTeams(actor.workspaceId, input.id, teamIds, tx);
@@ -74,7 +87,11 @@ export async function updateWorkspaceQueue(
       actor,
       "queue.updated",
       { type: "queue", id: queue.id },
-      { name: input.name, teams: teamIds.length },
+      {
+        name: input.name,
+        teams: teamIds.length,
+        autoAssign: input.autoAssign,
+      },
     );
   });
 }

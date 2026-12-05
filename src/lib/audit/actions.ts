@@ -51,6 +51,11 @@ export const AUDIT_ACTION_LABELS = {
   "message.completed": "Completed a message",
   "message.added_to_case": "Added a message to a case",
   "case.created": "Created a case",
+  "case.updated": "Changed a case",
+  "case.assigned": "Assigned a case",
+  "case.tagged": "Tagged a case",
+  "case.untagged": "Removed a tag from a case",
+  "case.commented": "Commented on a case",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;

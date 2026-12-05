@@ -20,6 +20,7 @@ import {
   type ProfileForProvider,
 } from "@/server/repositories/social-profiles";
 
+import { linkSyncedReplies } from "../cases/core";
 import { providerFor } from "./provider-context";
 
 function day(date: Date) {
@@ -70,7 +71,30 @@ async function pullMessages(
     clampToHistory(profile, since, now),
     now,
   );
-  return storeProviderMessages(workspaceId, profile, messages, getDb());
+  const stored = await storeProviderMessages(
+    workspaceId,
+    profile,
+    messages,
+    getDb(),
+  );
+  // Replies to messages in a case join that case (the doc's
+  // case_message_direction: RECEIVED, or SENT for the profile's own).
+  await getDb().$transaction(
+    (tx) =>
+      linkSyncedReplies(
+        tx,
+        workspaceId,
+        stored.map((m) => ({
+          id: m.id,
+          parentMessageId: m.parentMessageId,
+          createdTime: m.message.createdTime,
+          sentByProfile: m.message.sentByProfile,
+        })),
+        now,
+      ),
+    { timeout: 20_000, maxWait: 10_000 },
+  );
+  return stored;
 }
 
 async function pullProfileMetrics(

@@ -118,6 +118,8 @@ export const linkedSetFormSchema = z.object({
       error: `Use at most ${DESCRIPTION_MAX} characters.`,
     }),
   links: ids,
+  /** Queues only: assign new cases round-robin. */
+  flag: z.boolean(),
 });
 export type LinkedSetFormInput = z.input<typeof linkedSetFormSchema>;
 
@@ -133,6 +135,8 @@ export const queueSchema = z.object({
   name: name("queue name"),
   description,
   teamIds: ids,
+  /** Assign new cases round-robin to the members of the queue's teams. */
+  autoAssign: z.boolean().default(false),
 });
 export type QueueInput = z.input<typeof queueSchema>;
 export const updateQueueSchema = queueSchema.extend({ id });

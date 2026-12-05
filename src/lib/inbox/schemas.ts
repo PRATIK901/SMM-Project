@@ -53,6 +53,8 @@ export const createCaseSchema = z.object({
   type: z.enum(CASE_TYPES).nullable().default(null),
   priority: z.enum(CASE_PRIORITIES).default("UNDEFINED"),
   groupId: id.nullable().default(null),
+  /** The case's queue; may assign it round-robin (queue setting). */
+  queueId: id.nullable().default(null),
 });
 
 export const addToCaseSchema = z.object({ messageIds, caseId: id });

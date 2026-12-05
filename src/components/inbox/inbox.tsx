@@ -318,6 +318,7 @@ export function Inbox({
                 messageId={selectedId}
                 timeZone={timeZone}
                 groups={options.groups}
+                queues={options.queues}
                 currentGroupId={filters.groupId || null}
                 onFilterSender={(guid) =>
                   changeFilters({ ...filters, fromGuid: guid })
@@ -339,6 +340,7 @@ export function Inbox({
           mode={caseMode}
           messageIds={selection}
           groups={options.groups}
+          queues={options.queues}
           defaultGroupId={filters.groupId || null}
           onDone={() => setChecked(new Set())}
         />

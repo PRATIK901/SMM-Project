@@ -32,6 +32,7 @@ export function CaseDialog({
   mode,
   messageIds,
   groups,
+  queues,
   defaultGroupId,
   onDone,
 }: {
@@ -40,6 +41,7 @@ export function CaseDialog({
   mode: Mode;
   messageIds: string[];
   groups: { id: string; name: string }[];
+  queues: { id: string; name: string; autoAssign: boolean }[];
   defaultGroupId: string | null;
   onDone?: () => void;
 }) {
@@ -49,6 +51,8 @@ export function CaseDialog({
   const [type, setType] = useState("");
   const [priority, setPriority] = useState<string>("UNDEFINED");
   const [groupId, setGroupId] = useState(defaultGroupId ?? "");
+  const [queueId, setQueueId] = useState("");
+  const queue = queues.find((q) => q.id === queueId);
   const [caseId, setCaseId] = useState("");
   const cases = useQuery({
     queryKey: inboxKeys.cases,
@@ -83,6 +87,7 @@ export function CaseDialog({
             type: type || null,
             priority,
             groupId: groupId || null,
+            queueId: queueId || null,
           }),
         { success: "Case created.", onSuccess: finish, onError },
       );
@@ -157,6 +162,27 @@ export function CaseDialog({
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="case-queue">Queue</Label>
+              <NativeSelect
+                id="case-queue"
+                value={queueId}
+                onChange={(e) => setQueueId(e.target.value)}
+                aria-describedby="case-queue-hint"
+              >
+                <NativeSelectOption value="">No queue</NativeSelectOption>
+                {queues.map((q) => (
+                  <NativeSelectOption key={q.id} value={q.id}>
+                    {q.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <p id="case-queue-hint" className="text-xs text-muted-foreground">
+                {queue?.autoAssign
+                  ? "This queue assigns new cases in turn to its teams' members."
+                  : "Optional."}
+              </p>
             </div>
           </>
         ) : cases.isPending ? (

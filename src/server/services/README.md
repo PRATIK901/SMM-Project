@@ -29,3 +29,17 @@ payload schema, label and key in `src/lib/jobs/jobs.ts`, a handler in
   stored), tag, untag, complete, create case, add to case. Each writes a
   MessageAction and an audit entry per message in one transaction and
   bumps the messages' `updatedAt` for live updates.
+
+## Cases (`cases/`)
+
+- `core.ts` — building blocks used by the inbox, the case page and message
+  sync: `createCase()` (anchor, history, queue round-robin),
+  `addMessagesToCaseByUser()`, `linkSentReply()` (app replies join the case
+  as SENT), `linkSyncedReplies()` (synced replies join as RECEIVED), and
+  `touchCase()`, which applies the doc's time rules from
+  `src/lib/cases/times.ts` to a locked case row.
+- `manage.ts` — status / priority / type / queue changes, assignees, tags
+  and internal comments. Each writes a history event and an audit entry in
+  one transaction.
+- `view.ts` — `listCasesPage()` (cursor paging), `getCaseDetail()` (one
+  timeline of messages, comments and history), `getCaseOptions()`.

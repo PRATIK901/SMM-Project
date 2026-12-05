@@ -23,6 +23,8 @@ export interface InboxOptions {
   profiles: { id: string; name: string; network: Network }[];
   tags: { id: string; text: string }[];
   languages: string[];
+  /** For Create case. */
+  queues: { id: string; name: string; autoAssign: boolean }[];
 }
 
 /** What the filter bar holds; dates are "yyyy-MM-dd" in the user's zone. */

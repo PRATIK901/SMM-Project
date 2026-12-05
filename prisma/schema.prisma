@@ -265,6 +265,7 @@ model User {
   caseAssignments CaseAssignee[]
   caseTagUpdates  CaseTag[]
   caseComments    CaseComment[]
+  caseEvents      CaseEvent[]
   auditLogs       AuditLog[]
   invitationsSent Invitation[]     @relation("InvitationInvitedBy")
   invitationsUsed Invitation[]     @relation("InvitationAcceptedBy")
@@ -355,6 +356,7 @@ model Workspace {
   caseMessages           CaseMessage[]
   caseTags               CaseTag[]
   caseComments           CaseComment[]
+  caseEvents             CaseEvent[]
   profileMetricsDaily    ProfileMetricDaily[]
   postMetricsLifetime    PostMetricLifetime[]
   topics                 Topic[]
@@ -477,12 +479,16 @@ model TeamMember {
 
 /// Doc: Customer Case Queues (id, name, description, associated_teams).
 model Queue {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  workspaceId String   @db.Uuid
-  name        String
-  description String?
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  workspaceId        String   @db.Uuid
+  name               String
+  description        String?
+  /// App: assign new cases round-robin to the members of the queue's teams.
+  autoAssign         Boolean  @default(false)
+  /// App: the member who got the last round-robin case (where to continue).
+  lastAssignedUserId String?  @db.Uuid
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
   workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   teams     QueueTeam[]
@@ -907,10 +913,13 @@ model Case {
   /// Doc: assigned_by / created_by are URNs (users or automated rules). We
   /// model users only; null = system/automation.
   assignedById       String?      @db.Uuid
+  /// App: true when the last assignment was made by the queue's
+  /// round-robin rule (the doc's assigned_by can be an automated rule).
+  assignedByRule     Boolean      @default(false)
   createdById        String?      @db.Uuid
   createdTime        DateTime     @default(now()) @db.Timestamptz(3)
   /// Doc: metadata updates only (assignee, status, ...), NOT new messages or
-  /// comments — so it is set by the service, not @updatedAt.
+  /// comments, so it is set by the service, not @updatedAt.
   updatedTime        DateTime     @default(now()) @db.Timestamptz(3)
   /// Doc: latest case update, internal comment or social message.
   latestActivityTime DateTime     @default(now()) @db.Timestamptz(3)
@@ -925,6 +934,7 @@ model Case {
   messages   CaseMessage[]
   tags       CaseTag[]
   comments   CaseComment[]
+  events     CaseEvent[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdTime])
@@ -1007,6 +1017,39 @@ model CaseComment {
 
   @@index([workspaceId, caseId, createdAt])
   @@map("case_comments")
+}
+
+/// App: what changed on a case, for its history (who and when).
+enum CaseEventType {
+  CREATED
+  STATUS_CHANGED
+  PRIORITY_CHANGED
+  TYPE_CHANGED
+  QUEUE_CHANGED
+  ASSIGNED
+  TAG_ADDED
+  TAG_REMOVED
+  MESSAGES_ADDED
+}
+
+/// App: a case's history. actorId null = the queue's round-robin rule (or a
+/// user who has since been deleted). data holds from/to values.
+model CaseEvent {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  workspaceId String        @db.Uuid
+  caseId      String        @db.Uuid
+  actorId     String?       @db.Uuid
+  byRule      Boolean       @default(false)
+  type        CaseEventType
+  data        Json          @default("{}")
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  case      Case      @relation(fields: [workspaceId, caseId], references: [workspaceId, id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, caseId, createdAt])
+  @@map("case_events")
 }
 
 // ============================================================================

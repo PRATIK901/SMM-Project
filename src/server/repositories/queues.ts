@@ -5,6 +5,7 @@ import { type Db, resolveDb } from "./db";
 export interface QueueData {
   name: string;
   description: string | null;
+  autoAssign?: boolean;
 }
 
 export async function listQueues(workspaceId: string, db?: Db) {
@@ -15,6 +16,7 @@ export async function listQueues(workspaceId: string, db?: Db) {
       id: true,
       name: true,
       description: true,
+      autoAssign: true,
       teams: { select: { teamId: true } },
     },
   });

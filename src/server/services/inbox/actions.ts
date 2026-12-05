@@ -7,10 +7,7 @@ import { getDb } from "@/server/db";
 import { recordAuditLogs } from "@/server/repositories/audit-logs";
 import type { Db } from "@/server/repositories/db";
 import {
-  addMessagesToCase,
   addMessageTags,
-  createCaseWithMessages,
-  findCaseForInbox,
   findMessagesForActions,
   findUsableTags,
   type MessageForAction,
@@ -20,10 +17,14 @@ import {
 } from "@/server/repositories/inbox";
 import { createMessage } from "@/server/repositories/messages";
 import { findProfileForProvider } from "@/server/repositories/social-profiles";
-import { findGroup } from "@/server/repositories/groups";
 import { UserError } from "@/server/user-error";
 
 import { type Actor, audit } from "../actor";
+import {
+  addMessagesToCaseByUser,
+  createCase,
+  linkSentReply,
+} from "../cases/core";
 import { providerFor } from "../profiles/provider-context";
 import { tagAllowedFor } from "./view";
 
@@ -145,15 +146,23 @@ export async function replyToMessage(
       { sentById: actor.userId },
       tx,
     );
+    // A reply to a message in a case joins the case as SENT.
+    const caseId = await linkSentReply(
+      tx,
+      actor.workspaceId,
+      message!.id,
+      reply.id,
+      now,
+    );
     await recordAndAudit(tx, actor, now, [
       {
         messageId: message!.id,
         type: "REPLY",
         audit: "message.replied",
-        metadata: { replyId: reply.id },
+        metadata: { replyId: reply.id, caseId },
       },
     ]);
-    return { replyId: reply.id };
+    return { replyId: reply.id, caseId };
   }, TX);
 }
 
@@ -327,6 +336,7 @@ export async function createCaseFromMessages(
     type: "GENERAL" | "SUPPORT" | "LEAD" | "QUESTION" | "FEEDBACK" | null;
     priority: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNDEFINED";
     groupId: string | null;
+    queueId: string | null;
   },
   now = new Date(),
 ) {
@@ -337,37 +347,20 @@ export async function createCaseFromMessages(
       found.find((m) => m.id === id)!,
     );
     assertNotInCase(messages);
-    if (
-      input.groupId &&
-      !(await findGroup(actor.workspaceId, input.groupId, tx))
-    ) {
-      throw new UserError("That group no longer exists.", "groupId");
-    }
-    const created = await createCaseWithMessages(
-      actor.workspaceId,
+    const created = await createCase(
+      tx,
+      actor,
       {
-        groupId: input.groupId,
         type: input.type,
         priority: input.priority,
-        createdById: actor.userId,
-        now,
+        groupId: input.groupId,
+        queueId: input.queueId,
         messages: messages.map((m) => ({
           messageId: m.id,
           direction: directionOf(m),
         })),
       },
-      tx,
-    );
-    await audit(
-      tx,
-      actor,
-      "case.created",
-      { type: "case", id: created.id },
-      {
-        messages: messages.length,
-        type: input.type,
-        priority: input.priority,
-      },
+      now,
     );
     await recordAndAudit(
       tx,
@@ -377,10 +370,10 @@ export async function createCaseFromMessages(
         messageId: m.id,
         type: "CASE" as const,
         audit: "message.added_to_case" as const,
-        metadata: { caseId: created.id },
+        metadata: { caseId: created.caseId },
       })),
     );
-    return { caseId: created.id };
+    return created;
   }, TX);
 }
 
@@ -393,17 +386,12 @@ export async function addMessagesToExistingCase(
   return getDb().$transaction(async (tx) => {
     const messages = await loadMessages(actor, input.messageIds, tx);
     assertNotInCase(messages);
-    const target = await findCaseForInbox(actor.workspaceId, input.caseId, tx);
-    if (!target) throw new UserError("That case no longer exists.", "caseId");
-    if (target.status === "CLOSED") {
-      throw new UserError("That case is closed.", "caseId");
-    }
-    await addMessagesToCase(
-      actor.workspaceId,
-      target.id,
+    await addMessagesToCaseByUser(
+      tx,
+      actor,
+      input.caseId,
       messages.map((m) => ({ messageId: m.id, direction: directionOf(m) })),
       now,
-      tx,
     );
     await recordAndAudit(
       tx,
@@ -413,9 +401,9 @@ export async function addMessagesToExistingCase(
         messageId: m.id,
         type: "CASE" as const,
         audit: "message.added_to_case" as const,
-        metadata: { caseId: target.id },
+        metadata: { caseId: input.caseId },
       })),
     );
-    return { caseId: target.id, added: messages.length };
+    return { caseId: input.caseId, added: messages.length };
   }, TX);
 }

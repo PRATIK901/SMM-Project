@@ -1,11 +1,7 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
-import type {
-  CasePriority,
-  CaseType,
-  MessageActionType,
-} from "@/generated/prisma/enums";
+import type { MessageActionType } from "@/generated/prisma/enums";
 import { DOC_ACTION_TYPES } from "@/lib/inbox/activity";
 import type { InboxFilters } from "@/lib/inbox/filters";
 
@@ -280,7 +276,7 @@ export type InboxMessageDetail = NonNullable<
 /** Groups, profiles, tags and languages for the filter bar. */
 export async function listInboxFilterOptions(workspaceId: string, db?: Db) {
   const client = resolveDb(db);
-  const [groups, profiles, tags, languages] = await Promise.all([
+  const [groups, profiles, tags, languages, queues] = await Promise.all([
     client.group.findMany({
       where: { workspaceId },
       orderBy: { name: "asc" },
@@ -316,11 +312,17 @@ export async function listInboxFilterOptions(workspaceId: string, db?: Db) {
       distinct: ["languageCode"],
       select: { languageCode: true },
     }),
+    client.queue.findMany({
+      where: { workspaceId },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, autoAssign: true },
+    }),
   ]);
   return {
     groups,
     profiles,
     tags,
+    queues,
     languages: languages
       .map((l) => l.languageCode!)
       .sort((a, b) => a.localeCompare(b)),
@@ -478,71 +480,4 @@ export async function listOpenCases(workspaceId: string, db?: Db, take = 50) {
       _count: { select: { messages: true } },
     },
   });
-}
-
-export async function findCaseForInbox(
-  workspaceId: string,
-  caseId: string,
-  db?: Db,
-) {
-  return resolveDb(db).case.findFirst({
-    where: { workspaceId, id: caseId },
-    select: { id: true, status: true },
-  });
-}
-
-/** Creates a case with `messages`; the first is its anchor. */
-export async function createCaseWithMessages(
-  workspaceId: string,
-  input: {
-    groupId: string | null;
-    type: CaseType | null;
-    priority: CasePriority;
-    createdById: string;
-    now: Date;
-    messages: { messageId: string; direction: "RECEIVED" | "SENT" }[];
-  },
-  db?: Db,
-) {
-  return resolveDb(db).case.create({
-    data: {
-      workspaceId,
-      groupId: input.groupId,
-      type: input.type,
-      priority: input.priority,
-      createdById: input.createdById,
-      createdTime: input.now,
-      updatedTime: input.now,
-      latestActivityTime: input.now,
-      messages: {
-        create: input.messages.map((m, i) => ({
-          messageId: m.messageId,
-          direction: m.direction,
-          isAnchor: i === 0,
-        })),
-      },
-    },
-    select: { id: true },
-  });
-}
-
-/** Adds messages to a case and records the activity. */
-export async function addMessagesToCase(
-  workspaceId: string,
-  caseId: string,
-  messages: { messageId: string; direction: "RECEIVED" | "SENT" }[],
-  now: Date,
-  db?: Db,
-) {
-  const client = resolveDb(db);
-  const { count } = await client.caseMessage.createMany({
-    data: messages.map((m) => ({ ...m, workspaceId, caseId })),
-  });
-  // The doc: latest_activity_time covers new social messages; updated_time
-  // is for case metadata only, so it is left alone.
-  await client.case.updateMany({
-    where: { workspaceId, id: caseId },
-    data: { latestActivityTime: now },
-  });
-  return count;
 }

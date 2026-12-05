@@ -33,6 +33,7 @@ async function Content() {
         name: q.name,
         description: q.description,
         linkIds: q.teams.map((t) => t.teamId),
+        flag: q.autoAssign,
       }))}
       teams={teams.map((t) => ({ value: t.id, label: t.name }))}
     />

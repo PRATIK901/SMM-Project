@@ -25,12 +25,19 @@ const CONFIG: LinkedSetConfig = {
   linksField: "teamIds",
   deleteDescription:
     "A queue that still has cases can't be deleted; move its cases first.",
+  flag: {
+    label: "Assign new cases round-robin",
+    description:
+      "Each new case in this queue goes to the next member of its teams, in turn. Viewers are skipped.",
+    column: "Round-robin",
+  },
 };
 
 const toInput = (v: LinkedSetValues) => ({
   name: v.name,
   description: v.description,
   teamIds: v.links,
+  autoAssign: v.flag,
 });
 
 export function QueuesSettings({

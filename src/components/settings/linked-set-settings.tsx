@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import type { ActionResult } from "@/lib/action-result";
 import {
@@ -41,12 +42,15 @@ export interface LinkedSetRow {
   name: string;
   description: string | null;
   linkIds: string[];
+  /** The optional on/off setting (config.flag). */
+  flag?: boolean;
 }
 
 export interface LinkedSetValues {
   name: string;
   description: string;
   links: string[];
+  flag: boolean;
 }
 
 /**
@@ -64,6 +68,8 @@ export interface LinkedSetConfig {
   /** Server field that holds the links ("memberIds" / "teamIds"). */
   linksField: string;
   deleteDescription: string;
+  /** An optional on/off setting, e.g. a queue's round-robin assignment. */
+  flag?: { label: string; description: string; column: string };
 }
 
 function LinkedSetForm({
@@ -87,6 +93,7 @@ function LinkedSetForm({
       name: row?.name ?? "",
       description: row?.description ?? "",
       links: row?.linkIds ?? [],
+      flag: row?.flag ?? false,
     },
   });
   const { errors } = form.formState;
@@ -155,6 +162,35 @@ function LinkedSetForm({
             />
           )}
         />
+        {config.flag ? (
+          <Controller
+            control={form.control}
+            name="flag"
+            render={({ field }) => (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id={`${id}-flag`}
+                  checked={field.value}
+                  onCheckedChange={(checked) =>
+                    field.onChange(checked === true)
+                  }
+                  aria-describedby={`${id}-flag-description`}
+                />
+                <div className="flex flex-col gap-0.5">
+                  <FieldLabel htmlFor={`${id}-flag`}>
+                    {config.flag!.label}
+                  </FieldLabel>
+                  <p
+                    id={`${id}-flag-description`}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {config.flag!.description}
+                  </p>
+                </div>
+              </Field>
+            )}
+          />
+        ) : null}
         <DialogFooter showCloseButton>
           <Button type="submit" disabled={pending}>
             {pending ? "Saving…" : row ? "Save" : `Create ${config.noun}`}
@@ -215,6 +251,7 @@ export function LinkedSetSettings({
               <TableHead>Name</TableHead>
               <TableHead>Description</TableHead>
               <TableHead>{config.linksColumn}</TableHead>
+              {config.flag ? <TableHead>{config.flag.column}</TableHead> : null}
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -233,6 +270,9 @@ export function LinkedSetSettings({
                     .filter(Boolean)
                     .join(", ") || "—"}
                 </TableCell>
+                {config.flag ? (
+                  <TableCell>{row.flag ? "On" : "Off"}</TableCell>
+                ) : null}
                 <TableCell className="text-right whitespace-nowrap">
                   <Button
                     variant="ghost"

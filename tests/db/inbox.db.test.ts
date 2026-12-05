@@ -471,6 +471,7 @@ describe("cases", () => {
       type: "SUPPORT",
       priority: "HIGH",
       groupId: groupA,
+      queueId: null,
     }));
     const links = await getDb().caseMessage.findMany({
       where: { caseId },
@@ -503,6 +504,7 @@ describe("cases", () => {
         type: null,
         priority: "UNDEFINED",
         groupId: null,
+        queueId: null,
       }),
       /already in a case/,
     );
@@ -587,6 +589,7 @@ describe("workspace isolation", () => {
       type: null,
       priority: "UNDEFINED",
       groupId: null,
+      queueId: null,
     });
     await refused(
       inbox.addMessagesToExistingCase(A, {
@@ -601,6 +604,7 @@ describe("workspace isolation", () => {
         type: null,
         priority: "UNDEFINED",
         groupId: null,
+        queueId: null,
       }),
     );
     expect(await actionsOf(ids["b-only"]!)).toEqual([

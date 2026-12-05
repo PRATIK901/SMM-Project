@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
@@ -62,12 +64,14 @@ export function MessageDetail({
   messageId,
   timeZone,
   groups,
+  queues,
   currentGroupId,
   onFilterSender,
 }: {
   messageId: string;
   timeZone: string;
   groups: { id: string; name: string }[];
+  queues: { id: string; name: string; autoAssign: boolean }[];
   currentGroupId: string | null;
   onFilterSender: (guid: string) => void;
 }) {
@@ -94,6 +98,7 @@ export function MessageDetail({
       message={query.data}
       timeZone={timeZone}
       groups={groups}
+      queues={queues}
       currentGroupId={currentGroupId}
       onFilterSender={onFilterSender}
     />
@@ -104,12 +109,14 @@ function Detail({
   message,
   timeZone,
   groups,
+  queues,
   currentGroupId,
   onFilterSender,
 }: {
   message: InboxMessageDetailDto;
   timeZone: string;
   groups: { id: string; name: string }[];
+  queues: { id: string; name: string; autoAssign: boolean }[];
   currentGroupId: string | null;
   onFilterSender: (guid: string) => void;
 }) {
@@ -381,8 +388,13 @@ function Detail({
         <h3 className="text-sm font-medium">Case</h3>
         {message.case ? (
           <p className="text-sm">
-            {message.case.type ? CASE_TYPE_LABELS[message.case.type] : "Case"} ·{" "}
-            {CASE_STATUS_LABELS[message.case.status]} ·{" "}
+            <Link
+              href={`/app/cases/${message.case.id}`}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {message.case.type ? CASE_TYPE_LABELS[message.case.type] : "Case"}
+            </Link>{" "}
+            · {CASE_STATUS_LABELS[message.case.status]} ·{" "}
             {CASE_PRIORITY_LABELS[message.case.priority]} ·{" "}
             {message.case.messageCount}{" "}
             {message.case.messageCount === 1 ? "message" : "messages"} · opened{" "}
@@ -460,6 +472,7 @@ function Detail({
           mode={caseMode}
           messageIds={[message.id]}
           groups={groups}
+          queues={queues}
           defaultGroupId={currentGroupId}
         />
       ) : null}

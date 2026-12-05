@@ -136,7 +136,7 @@ function thread(m: {
   };
 }
 
-function safeCapabilities(
+export function safeCapabilities(
   providerKey: string,
   network: Parameters<typeof capabilitiesFor>[1],
 ): Capabilities | null {

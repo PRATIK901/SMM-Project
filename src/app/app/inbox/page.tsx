@@ -32,6 +32,7 @@ async function Content({ searchParams }: PageProps<"/app/inbox">) {
         })),
         tags: options.tags.map((t) => ({ id: t.id, text: t.text })),
         languages: options.languages,
+        queues: options.queues,
       }}
       canAct={can(role, "inbox.manage")}
       canCase={can(role, "cases.manage")}

@@ -72,14 +72,16 @@ export async function findMessageIdsByGuid(
  * Stores provider messages for one profile, skipping guids already stored
  * in the workspace, and links replies to their parent (when the parent is
  * stored). Parents are inserted before replies. Returns the new messages
- * with their ids.
+ * with their ids and their parents' ids.
  */
 export async function storeProviderMessages(
   workspaceId: string,
   profile: { id: string; networkType: Network },
   messages: ProviderMessage[],
   db?: Db,
-): Promise<{ id: string; message: ProviderMessage }[]> {
+): Promise<
+  { id: string; parentMessageId: string | null; message: ProviderMessage }[]
+> {
   if (messages.length === 0) return [];
   const client = resolveDb(db);
   const guids = messages.map((m) => m.guid);
@@ -92,12 +94,14 @@ export async function storeProviderMessages(
     client,
   );
   const fresh = messages.filter((m) => !ids.has(m.guid));
-  const created: { id: string; message: ProviderMessage }[] = [];
-  for (const message of fresh) {
-    const id = crypto.randomUUID();
-    ids.set(message.guid, id);
-    created.push({ id, message });
-  }
+  for (const message of fresh) ids.set(message.guid, crypto.randomUUID());
+  const created = fresh.map((message) => ({
+    id: ids.get(message.guid)!,
+    parentMessageId: message.parentGuid
+      ? (ids.get(message.parentGuid) ?? null)
+      : null,
+    message,
+  }));
 
   // Depth 0 (no parent stored or in this batch), then 1, then 2…
   const depth = new Map<string, number>();
