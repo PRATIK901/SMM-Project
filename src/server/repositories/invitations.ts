@@ -138,3 +138,22 @@ export async function markInvitationAccepted(
   });
   return count;
 }
+
+/**
+ * Deletes the workspace's invitations that can no longer be used: expired
+ * or revoked and never accepted. Accepted ones are kept as history.
+ */
+export async function deleteDeadInvitations(
+  workspaceId: string,
+  now: Date,
+  db?: Db,
+) {
+  const { count } = await resolveDb(db).invitation.deleteMany({
+    where: {
+      workspaceId,
+      acceptedAt: null,
+      OR: [{ expiresAt: { lte: now } }, { revokedAt: { not: null } }],
+    },
+  });
+  return count;
+}

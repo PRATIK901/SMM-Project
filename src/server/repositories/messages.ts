@@ -1,7 +1,8 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
-import type { Network } from "@/generated/prisma/enums";
+import type { Network, PostType } from "@/generated/prisma/enums";
+import { POST_TYPES } from "@/providers/networks";
 import type { ProviderMessage } from "@/providers/types";
 
 import { type Db, resolveDb } from "./db";
@@ -159,4 +160,32 @@ export async function createMessage(
 
 export async function countMessages(workspaceId: string, db?: Db) {
   return resolveDb(db).message.count({ where: { workspaceId } });
+}
+
+/**
+ * The profile's own posts (the doc's POST and AD post types) created since
+ * `since`, for refreshing their lifetime metrics. At most `take`, newest
+ * first.
+ */
+export async function listRecentProfilePosts(
+  workspaceId: string,
+  profileId: string,
+  since: Date,
+  db?: Db,
+  take = 500,
+) {
+  const postTypes = (Object.keys(POST_TYPES) as PostType[]).filter((t) =>
+    ["POST", "AD"].includes(POST_TYPES[t].kind),
+  );
+  return resolveDb(db).message.findMany({
+    where: {
+      workspaceId,
+      profileId,
+      postType: { in: postTypes },
+      createdTime: { gte: since },
+    },
+    orderBy: { createdTime: "desc" },
+    take,
+    select: { id: true, guid: true, postType: true, createdTime: true },
+  });
 }

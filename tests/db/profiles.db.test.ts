@@ -26,6 +26,8 @@ const demo = await import("@/server/services/demo-data");
 type Actor = import("@/server/services/actor").Actor;
 
 const run = randomUUID().slice(0, 8);
+/** After every send time below: deliveries are only sent once due. */
+const AFTER_SEND = new Date("2026-12-05T12:00:00Z");
 const now = new Date();
 const created = {
   users: [] as string[],
@@ -307,11 +309,18 @@ describe("publishing a delivery", () => {
     });
     const deliveryId = post.deliveries[0].id;
 
-    expect(await publishDelivery(asB.workspaceId, deliveryId)).toMatchObject({
+    expect(
+      await publishDelivery(asB.workspaceId, deliveryId, undefined, AFTER_SEND),
+    ).toMatchObject({
       status: "SKIPPED",
     });
 
-    const outcome = await publishDelivery(asA.workspaceId, deliveryId);
+    const outcome = await publishDelivery(
+      asA.workspaceId,
+      deliveryId,
+      undefined,
+      AFTER_SEND,
+    );
     expect(outcome.status).toBe("PUBLISHED");
     const delivery = await db.postDelivery.findUniqueOrThrow({
       where: { id: deliveryId },
@@ -332,7 +341,9 @@ describe("publishing a delivery", () => {
       kind: "POST",
     });
 
-    expect(await publishDelivery(asA.workspaceId, deliveryId)).toMatchObject({
+    expect(
+      await publishDelivery(asA.workspaceId, deliveryId, undefined, AFTER_SEND),
+    ).toMatchObject({
       status: "SKIPPED",
     });
   });
@@ -366,6 +377,8 @@ describe("publishing a delivery", () => {
     const outcome = await publishDelivery(
       asA.workspaceId,
       post.deliveries[0].id,
+      undefined,
+      AFTER_SEND,
     );
     expect(outcome).toMatchObject({ status: "FAILED" });
     const delivery = await db.postDelivery.findUniqueOrThrow({

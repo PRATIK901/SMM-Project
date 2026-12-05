@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 
 import { config } from "dotenv";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 config({ path: [".env.local", ".env"], quiet: true });
 
@@ -20,8 +20,6 @@ const repo = await import("@/server/repositories/publishing");
 const posts = await import("@/server/services/publishing/posts");
 const { publishDelivery } =
   await import("@/server/services/publishing/publish-delivery");
-const { publishDueDeliveries } =
-  await import("@/server/services/publishing/due");
 const { postInputSchema } = await import("@/lib/publishing/schemas");
 const { REAL_PROVIDERS, demoProvider } = await import("@/providers/registry");
 
@@ -788,41 +786,5 @@ describe("monthly scheduled-post limit", () => {
   });
 });
 
-describe("the scheduler", () => {
-  afterEach(() => undefined);
-
-  it("sends due deliveries of non-draft posts only", async () => {
-    const live = await saved(
-      save(A, {
-        groupId: groupA,
-        profileIds: [ig],
-        intent: "schedule",
-        scheduledTimes: [future(20).toISOString()],
-      }),
-    );
-    const draft = await saved(
-      save(A, {
-        groupId: groupA,
-        profileIds: [ig],
-        intent: "draft",
-        scheduledTimes: [future(20).toISOString()],
-      }),
-    );
-    // Pretend both came due long ago, so only these two are due at that time.
-    const past = new Date("2001-01-01T00:00:00Z");
-    await getDb().postDelivery.updateMany({
-      where: { publishingPostId: { in: [live.postId, draft.postId] } },
-      data: { scheduledTime: past },
-    });
-    const result = await publishDueDeliveries(new Date("2001-01-01T00:01:00Z"));
-    expect(result).toEqual({ due: 1, published: 1, failed: 0, skipped: 0 });
-    const [sent] = await deliveriesOf(live.postId);
-    const [kept] = await deliveriesOf(draft.postId);
-    expect(sent!.deliveryStatus).toBe("PUBLISHED");
-    expect(kept!.deliveryStatus).toBe("PENDING");
-    // Running again sends nothing twice.
-    expect(
-      await publishDueDeliveries(new Date("2001-01-01T00:01:00Z")),
-    ).toMatchObject({ due: 0 });
-  });
-});
+// The scheduler (queueing and running publish jobs) is tested in
+// tests/db/jobs.db.test.ts.

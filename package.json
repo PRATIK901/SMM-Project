@@ -22,6 +22,8 @@
     "db:seed": "prisma db seed",
     "test:db": "vitest run --config vitest.db.config.mts",
     "storage:setup": "tsx scripts/setup-storage.ts",
+    "jobs:setup": "tsx scripts/setup-jobs.ts",
+    "jobs:dev": "tsx scripts/jobs-dev.ts",
     "metrics:generate": "tsx scripts/generate-metrics-catalog.ts && prettier --write src/lib/metrics/catalog.ts"
   },
   "dependencies": {

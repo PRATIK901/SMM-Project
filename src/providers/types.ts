@@ -8,6 +8,9 @@ import type {
   Network,
   PostType,
 } from "@/generated/prisma/enums";
+import type { RateLimitRule } from "@/lib/jobs/token-bucket";
+
+export type { RateLimitRule };
 
 /** The SocialProvider methods a network may or may not support. */
 export const CAPABILITIES = [
@@ -215,6 +218,14 @@ export interface SocialProvider {
     network: Network,
     media: MediaForValidation[],
   ): MediaValidationIssue[];
+
+  /**
+   * The network's rate limits, as token buckets, from that network's
+   * official docs. Background jobs take one token per call (a publish takes
+   * one plus one per file) and wait when a bucket is empty. Optional: no
+   * method (the Demo provider) means no limits; limits are never invented.
+   */
+  rateLimits?(network: Network): RateLimitRule[];
 
   /** Messages created at or after `since` (and before `until`). */
   fetchMessages(

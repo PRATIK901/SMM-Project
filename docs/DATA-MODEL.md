@@ -18,12 +18,12 @@ logic. Migrations:
 
 ## 1. Tenancy rules (enforced by the database)
 
-| Rule                                                      | How                                                                                                                                                                                                                                                     |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every tenant row belongs to one workspace                 | Required `workspaceId` on all tables except `users`, `plans`, `plan_prices`, `workspaces`. Only exception: `audit_logs.workspaceId` is NULL for account events (`auth.sign_up`, `auth.sign_in`); workspace audit queries always filter by `workspaceId` |
-| A row can never point at another workspace's row          | Every link between tenant tables is a composite foreign key `(workspaceId, xId) → (workspaceId, id)`. Each referenced table has `UNIQUE (workspaceId, id)`                                                                                              |
-| Supabase's public Data API cannot read or write any table | Row Level Security is enabled on all 37 tables with no policies. The app connects as `postgres` through Prisma, which bypasses RLS. **Every future table must enable RLS too.**                                                                         |
-| Queries filter by workspace                               | Repositories in `src/server/repositories/` read workspace data by `workspaceId` (`tests/db/repositories.db.test.ts`)                                                                                                                                    |
+| Rule                                                      | How                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every tenant row belongs to one workspace                 | Required `workspaceId` on all tables except `users`, `plans`, `plan_prices`, `workspaces` and `rate_limit_buckets` (providers' rate-limit counters, no tenant data). Only exception: `audit_logs.workspaceId` is NULL for account events (`auth.sign_up`, `auth.sign_in`); workspace audit queries always filter by `workspaceId` |
+| A row can never point at another workspace's row          | Every link between tenant tables is a composite foreign key `(workspaceId, xId) → (workspaceId, id)`. Each referenced table has `UNIQUE (workspaceId, id)`                                                                                                                                                                        |
+| Supabase's public Data API cannot read or write any table | Row Level Security is enabled on every table (42) with no policies. The app connects as `postgres` through Prisma, which bypasses RLS. **Every future table must enable RLS too.**                                                                                                                                                |
+| Queries filter by workspace                               | Repositories in `src/server/repositories/` read workspace data by `workspaceId` (`tests/db/repositories.db.test.ts`)                                                                                                                                                                                                              |
 
 Tests: `tests/unit/tenant-schema.test.ts` checks the schema and migrations on
 every `npm test`. `tests/db/tenant-isolation.db.test.ts` (`npm run test:db`)
@@ -87,6 +87,8 @@ LISTENING
 
 PLATFORM
   Workspace ?─* AuditLog *─? User     (no workspace = account event)
+  Workspace 1─* Job                   background jobs (payload holds delivery/profile ids)
+  RateLimitBucket                     global, keyed by provider/network(/profile)
 ```
 
 ## 3. Tables
@@ -114,6 +116,8 @@ PLATFORM
 | Listening  | `Topic`, `ThemeGroup`, `Theme`                          | topic: name, topicType, description, group, keywords / includeTerms / excludeTerms, availabilityTime                                                                                                                 |
 | Listening  | `ListeningMessage` (listening_messages)                 | guid, network, sentiment + sentimentRaw (−1…1), language, location.\*, source.\*, explicit label/probability, mentions, emoticons, keywords, related words, themes, engagement counts                                |
 | Billing    | `Subscription`, `BillingProfile`                        | status TRIALING / ACTIVE / PAST_DUE / CANCELED, trialEndsAt, currentPeriodEnd, provider ids (nullable); legal name, address, country, tax id (free text)                                                             |
+| Platform   | `Job` (jobs)                                            | type (JobType), payload JSON ({deliveryId} or {profileId}), status QUEUED / RUNNING / SUCCEEDED / FAILED, attempts, maxAttempts (5), runAfter, lockedAt, lastError (or success note), dedupeKey (unique), finishedAt |
+| Platform   | `RateLimitBucket` (rate_limit_buckets)                  | key (provider:network:rule[:profileId]), tokens, updatedAt                                                                                                                                                           |
 | Platform   | `AuditLog` (audit_logs)                                 | workspace (null for account events), actor, action, entityType, entityId, metadata JSON, createdAt                                                                                                                   |
 
 Metric keys, labels and formulas for each network are in
@@ -130,6 +134,7 @@ Metric keys, labels and formulas for each network are in
 | Invitation, TeamMember                        | whole tables                                                                                                         | inviting users and adding users to teams (requested in the Part 4 prompt; the doc's teams have no member list)                                                            |
 | SocialProfile                                 | `connectionStatus`, `providerKey`, `accessTokenEncrypted`, `refreshTokenEncrypted`, `tokenExpiresAt`, `lastSyncedAt` | provider adapter plumbing; tokens are AES-256-GCM encrypted (`src/server/crypto/encryption.ts`), demo profiles have none                                                  |
 | SocialProfile, Group                          | `demoData`                                                                                                           | marks what "Load demo data" created, so "Clear demo data" removes only that (Part 5)                                                                                      |
+| Job, RateLimitBucket                          | whole tables                                                                                                         | background jobs and providers' rate limits (Part 8); not in the reference doc                                                                                             |
 | PublishingPostNetworkText                     | whole table (`network`, `text`)                                                                                      | the doc's text "(optional - per network)": one override per network on a post (Part 7)                                                                                    |
 | MediaAsset                                    | `storagePath`, `uploadedById`                                                                                        | our own storage: `<workspaceId>/<mediaId>` in the private Supabase bucket; `contentType` comes from the file's bytes; `expiresAt` stays null (library files don't expire) |
 | PostDelivery                                  | `publishedMessageId`, `errorMessage`; statuses PUBLISHING / PUBLISHED / FAILED                                       | our publishing pipeline (the doc shows only PENDING)                                                                                                                      |
@@ -144,7 +149,9 @@ Metric keys, labels and formulas for each network are in
   profile, postType, language and sender; deliveries by `scheduledTime`,
   status and profile; cases by created, updated and latest-activity time,
   status, priority, type and queue; listening by topic + time, network and
-  sentiment; analytics by date and capture time; audit log by time and entity.
+  sentiment; analytics by date and capture time; audit log by time and entity;
+  jobs by `(status, runAfter)` for the tick's claim and by workspace for
+  Settings > System.
 - `CHECK` constraints in the migration:
   - `post_deliveries.scheduledTime` must be on a whole minute (the doc rounds seconds down).
   - `publishing_post_media.facebookCustomLabels` allows at most 25 labels of at most 255 characters each.
@@ -152,7 +159,8 @@ Metric keys, labels and formulas for each network are in
   - `listening_messages.sentimentRaw` must be between −1 and 1.
 - Unique keys: one profile per `(workspace, network, nativeId)`, one message per
   `(workspace, guid)`, one delivery per `(post, profile, scheduledTime)`, one
-  metrics row per `(profile, date)`, one listening message per `(topic, guid)`.
+  metrics row per `(profile, date)`, one listening message per `(topic, guid)`,
+  one job per `dedupeKey`.
 
 ## 6. Metric catalog
 

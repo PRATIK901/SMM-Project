@@ -7,7 +7,8 @@
  * - ADMIN: + workspace settings (general, users, groups, tags, teams, queues),
  *   except billing and deleting the workspace.
  * - OWNER: everything, including billing, deleting the workspace, the audit
- *   log, and granting/changing/removing the OWNER role.
+ *   log, Settings > System (background jobs and retrying them), and
+ *   granting/changing/removing the OWNER role.
  */
 import { hasRole, type Role, ROLES } from "./roles";
 
@@ -22,6 +23,7 @@ export const PERMISSION_MIN_ROLE = {
   "billing.manage": "OWNER",
   "workspace.delete": "OWNER",
   "auditLog.view": "OWNER",
+  "system.manage": "OWNER",
 } as const satisfies Record<string, Role>;
 
 export type Permission = keyof typeof PERMISSION_MIN_ROLE;

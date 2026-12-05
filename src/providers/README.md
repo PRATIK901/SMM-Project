@@ -33,6 +33,16 @@ adapters never touch the database: services call them and store results.
   profiles that would be dropped and asks before saving.
 - **Publishing media:** `uploadMedia` gets a `readBytes()` function instead
   of bytes, so adapters that don't need the file (Demo) never download it.
+- **Rate limits:** a real adapter may implement `rateLimits(network)`,
+  returning token buckets (capacity, refill per second, per provider or per
+  profile) taken from that network's official docs. Background jobs take a
+  token per call and wait when a bucket is empty. Never invent limits; the
+  Demo provider declares none.
+- **Errors:** throw `ProviderError` (`src/providers/errors.ts`) with
+  `retryable: true` only when the call certainly had no effect (for publish:
+  nothing was posted). Jobs then retry with backoff, honouring
+  `retryAfterMs`. Any other error fails a publish at once (it may have
+  posted) and is retried for reads.
 - **Tokens** returned by `completeConnect` / `refreshCredentials` are stored
   encrypted (AES-256-GCM, `src/server/crypto/encryption.ts`). Demo profiles
   have none.

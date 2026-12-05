@@ -1,13 +1,14 @@
 import "server-only";
 
 import type { MediaToPublish } from "@/providers/types";
-import { UnsupportedCapabilityError } from "@/providers/errors";
+import { ProviderError, UnsupportedCapabilityError } from "@/providers/errors";
 import { getDb } from "@/server/db";
 import {
   claimDelivery,
   findDeliveryToPublish,
   markDeliveryFailed,
   markDeliveryPublished,
+  releaseDelivery,
 } from "@/server/repositories/deliveries";
 import { createMessage } from "@/server/repositories/messages";
 import { findPostContentForDelivery } from "@/server/repositories/publishing";
@@ -18,20 +19,17 @@ import { providerFor } from "../profiles/provider-context";
 export type PublishOutcome =
   | { status: "PUBLISHED"; messageId: string }
   | { status: "FAILED"; error: string }
+  /** The provider said nothing was posted and to try later: PENDING again. */
+  | { status: "RETRY"; error: string; retryAfterMs: number | null }
   | { status: "SKIPPED"; reason: string };
 
 /** Reads a media library file's bytes, for adapters that upload them. */
 export type MediaReader = (storagePath: string) => Promise<Uint8Array>;
 
-/**
- * Used where no signed-in user is available (the scheduler). The bucket is
- * private and reached with the user's session; reading it in the background
- * needs a server storage key, which comes with the first real network
- * adapter that uploads bytes. The Demo provider never reads them.
- */
-export const noBackgroundMediaReader: MediaReader = async () => {
+/** Used when no reader was given: says why the file can't be read. */
+export const noMediaReader: MediaReader = async () => {
   throw new Error(
-    "Media files can't be read outside a signed-in request yet (no server storage key is configured).",
+    "Media files can't be read here: set SUPABASE_SECRET_KEY so background jobs can read the media library.",
   );
 };
 
@@ -41,20 +39,23 @@ export const noBackgroundMediaReader: MediaReader = async () => {
  * sent twice. The text is the post's override for the profile's network, or
  * the post's own text; media go in the post's order. On success the delivery
  * is PUBLISHED and the network's message is stored as a Message linked to
- * the post; on failure it's FAILED with the reason.
+ * the post. A retryable ProviderError puts it back to PENDING (RETRY);
+ * any other failure makes it FAILED with the reason.
  */
 export async function publishDelivery(
   workspaceId: string,
   deliveryId: string,
-  readMedia: MediaReader = noBackgroundMediaReader,
+  readMedia: MediaReader = noMediaReader,
+  now: Date = new Date(),
 ): Promise<PublishOutcome> {
   const db = getDb();
   const delivery = await findDeliveryToPublish(workspaceId, deliveryId, db);
   if (!delivery) return { status: "SKIPPED", reason: "Delivery not found." };
-  if (!(await claimDelivery(workspaceId, deliveryId, db))) {
+  if (!(await claimDelivery(workspaceId, deliveryId, now, db))) {
     return {
       status: "SKIPPED",
-      reason: "Delivery is not pending, or its post is a draft.",
+      reason:
+        "Delivery is not pending (already sent or being sent), not due yet, or its post is a draft.",
     };
   }
 
@@ -135,6 +136,14 @@ export async function publishDelivery(
       return { status: "PUBLISHED" as const, messageId: message.id };
     });
   } catch (error) {
+    if (error instanceof ProviderError && error.retryable) {
+      await releaseDelivery(workspaceId, deliveryId, error.message, db);
+      return {
+        status: "RETRY",
+        error: error.message,
+        retryAfterMs: error.retryAfterMs,
+      };
+    }
     return fail(error instanceof Error ? error.message : "Publishing failed.");
   }
 }

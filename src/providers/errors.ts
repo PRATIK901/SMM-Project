@@ -24,3 +24,33 @@ export class NotImplementedProviderError extends Error {
     this.name = "NotImplementedProviderError";
   }
 }
+
+/**
+ * A network call failed. Adapters throw this to say whether trying again
+ * is safe and useful:
+ * - retryable: the network was busy, rate-limited or unreachable and the
+ *   request certainly had no effect (for publish: nothing was posted).
+ *   Background jobs try again later, with backoff.
+ * - otherwise the job fails at once (bad token, rejected content…).
+ * Any other error thrown by an adapter counts as not retryable for publish
+ * (it may have been posted) and retryable for reads (syncs).
+ */
+export class ProviderError extends Error {
+  readonly retryable: boolean;
+  /** The network's own "retry after", when it gives one. */
+  readonly retryAfterMs: number | null;
+
+  constructor(
+    message: string,
+    options: {
+      retryable: boolean;
+      retryAfterMs?: number | null;
+      cause?: unknown;
+    },
+  ) {
+    super(message, { cause: options.cause });
+    this.name = "ProviderError";
+    this.retryable = options.retryable;
+    this.retryAfterMs = options.retryAfterMs ?? null;
+  }
+}

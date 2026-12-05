@@ -34,16 +34,19 @@ ESLint · Prettier.
 
    Fill in `.env.local` from your Supabase dashboard:
 
-   | Variable                               | Where to find it                                                                               |
-   | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_SUPABASE_URL`             | Project Settings → API → Project URL                                                           |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → Publishable key                                                  |
-   | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true`                        |
-   | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)                              |
-   | `ENCRYPTION_KEY` (optional for now)    | Generate it (below). Encrypts stored social network tokens                                     |
-   | `SUPABASE_STORAGE_BUCKET`              | Your choice, one per environment, e.g. `media-development`                                     |
-   | `MEDIA_MAX_FILE_SIZE_MB`               | Storage → Settings → global file size limit (Free plan: 50)                                    |
-   | `CRON_SECRET` (optional)               | Generate one (32+ characters, e.g. `openssl rand -base64 32`); turns on the scheduler endpoint |
+   | Variable                               | Where to find it                                                                         |
+   | -------------------------------------- | ---------------------------------------------------------------------------------------- |
+   | `NEXT_PUBLIC_SUPABASE_URL`             | Project Settings → API → Project URL                                                     |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → Publishable key                                            |
+   | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true`                  |
+   | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)                        |
+   | `ENCRYPTION_KEY` (optional for now)    | Generate it (below). Encrypts stored social network tokens                               |
+   | `SUPABASE_STORAGE_BUCKET`              | Your choice, one per environment, e.g. `media-development`                               |
+   | `MEDIA_MAX_FILE_SIZE_MB`               | Storage → Settings → global file size limit (Free plan: 50)                              |
+   | `JOBS_SECRET` (optional)               | Generate one (32+ characters); turns on the background jobs tick (see Background jobs)   |
+   | `JOBS_TICK_URL`                        | `https://<your-domain>/api/jobs/tick`; read only by `npm run jobs:setup`                 |
+   | `JOBS_DEV_URL` (optional)              | Local tick URL for `npm run jobs:dev` (default `http://localhost:3000/api/jobs/tick`)    |
+   | `SUPABASE_SECRET_KEY` (optional)       | Project Settings → API Keys → Secret key. Server only; lets jobs read and clean up media |
 
    Put your database password into both connection strings. Generate
    `ENCRYPTION_KEY` with
@@ -125,18 +128,39 @@ in the reference doc's supported media types table, checked by the file's
 bytes. Up to 50 MiB uploads in one request; larger files use Supabase's
 resumable upload once the bucket limit allows them.
 
-### Publishing scheduler
+### Background jobs (sending scheduled posts, syncs, cleanup)
 
-Scheduled posts are sent by `/api/cron/publish-due`. Something must call it
-about once a minute with `Authorization: Bearer <CRON_SECRET>`, for example:
+Supabase Cron calls `POST /api/jobs/tick` every minute; the app then runs
+whatever is due (publishing, profile syncs, token refresh, cleanup). Vercel
+Cron isn't used: the Hobby plan runs crons once a day.
 
-```bash
-curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/api/cron/publish-due
-```
+The database side is already done by the migrations (`npm run db:deploy`):
+they enable `pg_cron` and `pg_net` and create the `jobs-tick` cron job. It
+does nothing until it knows where to call. For each deployment that should
+send posts:
 
-Use your host's cron (Vercel Cron, Supabase pg_cron with pg_net, GitHub
-Actions, …). Without `CRON_SECRET` the endpoint refuses every call, and only
-"Publish now" sends posts.
+1. Generate a secret (32+ characters):
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+2. Set `JOBS_SECRET` to it in the deployment's environment variables
+   (Vercel → Project → Settings → Environment Variables), and redeploy.
+3. Locally, put the same `JOBS_SECRET` and
+   `JOBS_TICK_URL=https://<your-domain>/api/jobs/tick` in `.env.local`, then
+   run `npm run jobs:setup`. It stores both in Supabase Vault (or add them by
+   hand in the dashboard: Project Settings → Vault, names `jobs_tick_url` and
+   `jobs_secret`).
+4. Optional: set `SUPABASE_SECRET_KEY` (Settings → API Keys → secret key) in
+   the deployment so jobs can read media files to publish them and delete
+   abandoned uploads.
+5. Check it: Settings → System (owners) shows jobs finishing every few
+   minutes. Supabase's dashboard (Integrations → Cron) shows each run.
+
+If Vercel Deployment Protection is on, the calls from Supabase are blocked:
+allow them (for example with a protection bypass) or turn it off for
+production. One database has one cron job, so it calls one deployment.
+
+During development Supabase can't reach your computer: run
+`npm run jobs:dev` next to `npm run dev` (needs `JOBS_SECRET` in
+`.env.local`). `npm run jobs:dev -- --once` runs a single tick.
 
 ### Email (not set up yet)
 
@@ -168,6 +192,8 @@ emails (confirmation, password reset).
 | `npm run test:db`          | Tenant-isolation tests on the live DB (rolled back)  |
 | `npm run metrics:generate` | Regenerate the metric catalog from the reference doc |
 | `npm run storage:setup`    | Create/update the media bucket and storage policies  |
+| `npm run jobs:setup`       | Point Supabase Cron at a deployment (Vault secrets)  |
+| `npm run jobs:dev`         | Call the local tick every minute (development)       |
 
 ## Folder structure
 

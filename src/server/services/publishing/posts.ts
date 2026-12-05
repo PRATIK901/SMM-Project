@@ -328,7 +328,9 @@ export async function savePost(
   const published: PublishOutcome[] = [];
   if (input.intent === "publish_now") {
     for (const id of saved.deliveryIds) {
-      published.push(await publishDelivery(workspaceId, id, context.readMedia));
+      published.push(
+        await publishDelivery(workspaceId, id, context.readMedia, context.now),
+      );
     }
   }
   return {

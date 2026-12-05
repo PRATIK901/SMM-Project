@@ -349,8 +349,13 @@ export function Composer({
       }
       setDropped(null);
       const failed = data.published.filter((p) => p.status === "FAILED");
+      const retrying = data.published.filter((p) => p.status === "RETRY");
       if (intent === "publish_now") {
-        if (failed.length > 0) {
+        if (retrying.length > 0 && failed.length === 0) {
+          toast.warning(
+            `${retrying.length} of ${data.published.length} couldn't be sent yet and will be retried automatically.`,
+          );
+        } else if (failed.length > 0) {
           toast.error(
             `${failed.length} of ${data.published.length} couldn't be published. See the calendar for the reason.`,
           );

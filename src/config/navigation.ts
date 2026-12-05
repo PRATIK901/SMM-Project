@@ -64,6 +64,11 @@ export const SETTINGS_NAV = [
     href: "/app/settings/audit-log",
     permission: "auditLog.view",
   },
+  {
+    label: "System",
+    href: "/app/settings/system",
+    permission: "system.manage",
+  },
 ] as const satisfies readonly SettingsNavItem[];
 
 /** True if `pathname` is `href` or below it ("/app" matches only itself). */

@@ -43,6 +43,7 @@ export const AUDIT_ACTION_LABELS = {
   "post.deleted": "Deleted a post",
   "delivery.rescheduled": "Rescheduled a post",
   "delivery.deleted": "Deleted a scheduled post",
+  "job.retried": "Retried a background job",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;

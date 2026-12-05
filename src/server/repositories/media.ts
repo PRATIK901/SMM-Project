@@ -152,3 +152,30 @@ export async function findBucketFileSizeLimit(
   const value = rows[0]?.file_size_limit;
   return value === null || value === undefined ? null : Number(value);
 }
+
+/**
+ * Files in the workspace's folder of the bucket that have no media library
+ * entry and were uploaded before `before`: uploads that were never
+ * registered (the browser stopped, or the type check refused the file and
+ * its removal failed). At most `take`.
+ */
+export async function findOrphanedObjects(
+  workspaceId: string,
+  bucket: string,
+  before: Date,
+  take: number,
+  db?: Db,
+): Promise<string[]> {
+  const rows = await resolveDb(db).$queryRaw<{ name: string }[]>`
+    select o.name from storage.objects o
+     where o.bucket_id = ${bucket}
+       and o.name like ${`${workspaceId}/%`}
+       and o.created_at < ${before}
+       and not exists (
+         select 1 from "media_assets" m
+          where m."workspaceId" = ${workspaceId}::uuid and m."storagePath" = o.name
+       )
+     order by o.created_at
+     limit ${take}`;
+  return rows.map((r) => r.name);
+}

@@ -340,6 +340,7 @@ model Workspace {
   publishingPostProfiles PublishingPostProfile[]
   publishingPostMedia    PublishingPostMedia[]
   publishingPostTexts    PublishingPostNetworkText[]
+  jobs                   Job[]
   publishingPostTags     PublishingPostTag[]
   postDeliveries         PostDelivery[]
   messages               Message[]
@@ -1261,4 +1262,74 @@ model AuditLog {
   @@index([workspaceId, entityType, entityId])
   @@index([actorId, createdAt])
   @@map("audit_logs")
+}
+
+// ============================================================================
+// Background jobs (app only; Part 8)
+// ============================================================================
+
+/// App: what a background job does. Run by /api/jobs/tick.
+enum JobType {
+  PUBLISH_DELIVERY
+  SYNC_MESSAGES
+  SYNC_PROFILE_METRICS
+  SYNC_POST_METRICS
+  REFRESH_CREDENTIALS
+  CLEANUP
+}
+
+/// App: QUEUED (waiting for runAfter, including retries), RUNNING (claimed;
+/// lockedAt says since when), SUCCEEDED, FAILED (gave up: permanent error or
+/// maxAttempts reached).
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// App: one unit of background work for one workspace. Claimed by the tick
+/// with SELECT ... FOR UPDATE SKIP LOCKED; failures come back with
+/// exponential backoff until maxAttempts.
+model Job {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  workspaceId String    @db.Uuid
+  type        JobType
+  /// Ids the job works on, e.g. { "deliveryId": "…" } or { "profileId": "…" }.
+  payload     Json      @default("{}")
+  status      JobStatus @default(QUEUED)
+  /// Runs started (a run that hits a rate limit is not counted).
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  /// Not claimed before this time (retries and rate-limit waits move it).
+  runAfter    DateTime  @default(now()) @db.Timestamptz(3)
+  /// When it was claimed. A RUNNING job locked for too long was interrupted
+  /// and is claimed again.
+  lockedAt    DateTime? @db.Timestamptz(3)
+  lastError   String?
+  /// Stops the same work being queued twice, e.g. "publish:<delivery>:<time>"
+  /// or "sync-messages:<profile>:<period>".
+  dedupeKey   String    @unique
+  finishedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([status, runAfter])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status, updatedAt])
+  @@map("jobs")
+}
+
+/// App: token buckets for providers' rate limits, shared by every server
+/// instance. key = "<providerKey>:<network>:<rule>" or, for per-profile
+/// limits, "...:<profileId>". Not tenant data.
+model RateLimitBucket {
+  key       String   @id
+  tokens    Float
+  updatedAt DateTime @db.Timestamptz(3)
+
+  @@map("rate_limit_buckets")
 }

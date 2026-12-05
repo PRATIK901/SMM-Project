@@ -247,3 +247,37 @@ export async function createProfiles(
     nativeId: row.nativeId,
   }));
 }
+
+/** New encrypted tokens after a refresh; the profile is CONNECTED again. */
+export async function updateProfileCredentials(
+  workspaceId: string,
+  profileId: string,
+  credentials: {
+    accessTokenEncrypted: string;
+    refreshTokenEncrypted: string | null;
+    tokenExpiresAt: Date | null;
+  },
+  db?: Db,
+) {
+  const { count } = await resolveDb(db).socialProfile.updateMany({
+    where: {
+      workspaceId,
+      id: profileId,
+      connectionStatus: { not: "DISCONNECTED" },
+    },
+    data: { ...credentials, connectionStatus: "CONNECTED" },
+  });
+  return count === 1;
+}
+
+/** CONNECTED → NEEDS_REAUTH: the user must reconnect the profile. */
+export async function markProfileNeedsReauth(
+  workspaceId: string,
+  profileId: string,
+  db?: Db,
+) {
+  await resolveDb(db).socialProfile.updateMany({
+    where: { workspaceId, id: profileId, connectionStatus: "CONNECTED" },
+    data: { connectionStatus: "NEEDS_REAUTH" },
+  });
+}

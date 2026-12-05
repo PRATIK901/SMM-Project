@@ -25,6 +25,7 @@ import { workspaceAction } from "@/server/actions";
 import { clearWorkspaceCookie } from "@/server/auth/workspace-cookie";
 import { getRequestOrigin } from "@/server/http";
 import { actorFrom } from "@/server/services/actor";
+import { retryJob } from "@/server/services/jobs/system";
 import { updateGeneralSettings } from "@/server/services/settings/general";
 import {
   createWorkspaceGroup,
@@ -364,5 +365,19 @@ export async function syncProfile(input: unknown) {
     idSchema,
     input,
     async (ctx, data) => syncSocialProfile(actorFrom(ctx), data),
+  );
+}
+
+// System ---------------------------------------------------------------------
+
+/** Settings > System: runs a failed background job again (owners only). */
+export async function retryJobAction(input: unknown) {
+  return workspaceAction(
+    "system.manage",
+    idSchema,
+    input,
+    async (ctx, data) => {
+      await retryJob(actorFrom(ctx), { jobId: data.id });
+    },
   );
 }

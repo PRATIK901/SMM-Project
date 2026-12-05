@@ -17,8 +17,17 @@ import { describe, expect, it } from "vitest";
 const root = process.cwd();
 const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8");
 
-/** Tables that are not owned by a workspace. Workspace is the tenant itself. */
-const GLOBAL_MODELS = new Set(["User", "Plan", "PlanPrice", "Workspace"]);
+/**
+ * Tables that are not owned by a workspace. Workspace is the tenant itself;
+ * RateLimitBucket holds providers' rate-limit counters (no tenant data).
+ */
+const GLOBAL_MODELS = new Set([
+  "User",
+  "Plan",
+  "PlanPrice",
+  "Workspace",
+  "RateLimitBucket",
+]);
 
 /** Tenant tables whose workspaceId may be NULL (see docs/DATA-MODEL.md). */
 const OPTIONAL_WORKSPACE_MODELS = new Set(["AuditLog"]);
@@ -43,8 +52,8 @@ describe("tenant isolation in the schema", () => {
   });
 
   it("finds the models", () => {
-    expect(models.length).toBe(40);
-    expect(tenantModels.length).toBe(36);
+    expect(models.length).toBe(42);
+    expect(tenantModels.length).toBe(37);
   });
 
   it.each(tenantModels.map((m) => [m.name, m] as const))(

@@ -583,16 +583,23 @@ export async function listSentDeliveries(
  * in this file; it returns only ids, and each delivery is then published
  * with its own workspace id.
  */
-export async function findDueDeliveries(now: Date, take: number, db?: Db) {
+export async function findDueDeliveries(
+  now: Date,
+  options: { take: number; workspaceIds?: string[] },
+  db?: Db,
+) {
   return resolveDb(db).postDelivery.findMany({
     where: {
       deliveryStatus: "PENDING",
       scheduledTime: { lte: now },
       publishingPost: { isDraft: false },
+      ...(options.workspaceIds
+        ? { workspaceId: { in: options.workspaceIds } }
+        : {}),
     },
     orderBy: { scheduledTime: "asc" },
-    take,
-    select: { id: true, workspaceId: true },
+    take: options.take,
+    select: { id: true, workspaceId: true, scheduledTime: true },
   });
 }
 

@@ -15,7 +15,7 @@ import { type Role, ROLES } from "@/lib/auth/roles";
  * - VIEWER is read-only everywhere;
  * - MEMBER can do publishing, inbox and cases;
  * - ADMIN can also manage settings, except billing and deleting the workspace;
- * - OWNER can do everything (including the audit log).
+ * - OWNER can do everything (including the audit log and Settings > System).
  */
 const EXPECTED: Record<Permission, Role[]> = {
   "workspace.view": ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
@@ -27,6 +27,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   "billing.manage": ["OWNER"],
   "workspace.delete": ["OWNER"],
   "auditLog.view": ["OWNER"],
+  "system.manage": ["OWNER"],
 };
 
 describe("can(role, permission)", () => {
