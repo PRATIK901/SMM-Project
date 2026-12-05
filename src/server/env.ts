@@ -7,6 +7,13 @@ import { z } from "zod";
  * Component fails the build (via the `server-only` package), so secrets can
  * never be bundled for the browser.
  */
+/** An optional variable where an empty value (`KEY=` in .env) means unset. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    schema.optional(),
+  );
+
 const serverEnvSchema = z.object({
   /** Pooled connection (Supabase Supavisor, transaction mode). Used by the app at runtime. */
   DATABASE_URL: z.string().min(1),
@@ -15,7 +22,7 @@ const serverEnvSchema = z.object({
    * Optional until a real network provider stores tokens; checked by
    * src/server/crypto/encryption.ts when it is used.
    */
-  ENCRYPTION_KEY: z.string().min(1).optional(),
+  ENCRYPTION_KEY: optional(z.string().min(1)),
   /**
    * Private Supabase Storage bucket for the media library, one per
    * environment (e.g. media-development, media-production). Created with its
@@ -27,6 +34,12 @@ const serverEnvSchema = z.object({
       /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/,
       "Use 3-63 lowercase letters, digits and hyphens.",
     ),
+  /**
+   * Shared secret for the scheduler's calls to /api/cron/publish-due
+   * ("Authorization: Bearer <CRON_SECRET>"). Optional: without it the
+   * endpoint refuses every call.
+   */
+  CRON_SECRET: optional(z.string().min(32, "Use at least 32 characters.")),
   // DIRECT_URL is intentionally absent: only the Prisma CLI reads it
   // (prisma7.config.ts), so the running app must not require it.
 });

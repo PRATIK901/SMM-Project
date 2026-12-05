@@ -43,8 +43,8 @@ describe("tenant isolation in the schema", () => {
   });
 
   it("finds the models", () => {
-    expect(models.length).toBe(39);
-    expect(tenantModels.length).toBe(35);
+    expect(models.length).toBe(40);
+    expect(tenantModels.length).toBe(36);
   });
 
   it.each(tenantModels.map((m) => [m.name, m] as const))(

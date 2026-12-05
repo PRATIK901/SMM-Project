@@ -34,15 +34,16 @@ ESLint · Prettier.
 
    Fill in `.env.local` from your Supabase dashboard:
 
-   | Variable                               | Where to find it                                                        |
-   | -------------------------------------- | ----------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_SUPABASE_URL`             | Project Settings → API → Project URL                                    |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → Publishable key                           |
-   | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true` |
-   | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)       |
-   | `ENCRYPTION_KEY` (optional for now)    | Generate it (below). Encrypts stored social network tokens              |
-   | `SUPABASE_STORAGE_BUCKET`              | Your choice, one per environment, e.g. `media-development`              |
-   | `MEDIA_MAX_FILE_SIZE_MB`               | Storage → Settings → global file size limit (Free plan: 50)             |
+   | Variable                               | Where to find it                                                                               |
+   | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
+   | `NEXT_PUBLIC_SUPABASE_URL`             | Project Settings → API → Project URL                                                           |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → Publishable key                                                  |
+   | `DATABASE_URL`                         | **Connect** → Transaction pooler (port **6543**). Add `?pgbouncer=true`                        |
+   | `DIRECT_URL`                           | **Connect** → Session pooler or Direct connection (port **5432**)                              |
+   | `ENCRYPTION_KEY` (optional for now)    | Generate it (below). Encrypts stored social network tokens                                     |
+   | `SUPABASE_STORAGE_BUCKET`              | Your choice, one per environment, e.g. `media-development`                                     |
+   | `MEDIA_MAX_FILE_SIZE_MB`               | Storage → Settings → global file size limit (Free plan: 50)                                    |
+   | `CRON_SECRET` (optional)               | Generate one (32+ characters, e.g. `openssl rand -base64 32`); turns on the scheduler endpoint |
 
    Put your database password into both connection strings. Generate
    `ENCRYPTION_KEY` with
@@ -123,6 +124,19 @@ read them and only members and up upload or delete. Accepted types are the 21
 in the reference doc's supported media types table, checked by the file's
 bytes. Up to 50 MiB uploads in one request; larger files use Supabase's
 resumable upload once the bucket limit allows them.
+
+### Publishing scheduler
+
+Scheduled posts are sent by `/api/cron/publish-due`. Something must call it
+about once a minute with `Authorization: Bearer <CRON_SECRET>`, for example:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/api/cron/publish-due
+```
+
+Use your host's cron (Vercel Cron, Supabase pg_cron with pg_net, GitHub
+Actions, …). Without `CRON_SECRET` the endpoint refuses every call, and only
+"Publish now" sends posts.
 
 ### Email (not set up yet)
 

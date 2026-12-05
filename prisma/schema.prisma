@@ -339,6 +339,7 @@ model Workspace {
   publishingPosts        PublishingPost[]
   publishingPostProfiles PublishingPostProfile[]
   publishingPostMedia    PublishingPostMedia[]
+  publishingPostTexts    PublishingPostNetworkText[]
   publishingPostTags     PublishingPostTag[]
   postDeliveries         PostDelivery[]
   messages               Message[]
@@ -647,15 +648,16 @@ model PublishingPost {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
-  workspace  Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  group      Group                   @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: Cascade)
-  createdBy  User?                   @relation("PostCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy  User?                   @relation("PostUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  profiles   PublishingPostProfile[]
-  media      PublishingPostMedia[]
-  tags       PublishingPostTag[]
-  deliveries PostDelivery[]
-  messages   Message[]
+  workspace    Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  group        Group                       @relation(fields: [workspaceId, groupId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy    User?                       @relation("PostCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User?                       @relation("PostUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  profiles     PublishingPostProfile[]
+  media        PublishingPostMedia[]
+  tags         PublishingPostTag[]
+  networkTexts PublishingPostNetworkText[]
+  deliveries   PostDelivery[]
+  messages     Message[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
@@ -702,6 +704,22 @@ model PublishingPostMedia {
   @@unique([publishingPostId, position])
   @@index([workspaceId, mediaAssetId])
   @@map("publishing_post_media")
+}
+
+/// Doc: text "(optional - per network)". The post's own `text` is used for
+/// every network without an override here.
+model PublishingPostNetworkText {
+  workspaceId      String  @db.Uuid
+  publishingPostId String  @db.Uuid
+  network          Network
+  text             String
+
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  publishingPost PublishingPost @relation(fields: [workspaceId, publishingPostId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([publishingPostId, network])
+  @@index([workspaceId])
+  @@map("publishing_post_network_texts")
 }
 
 /// Doc: tag_ids on a publishing post.

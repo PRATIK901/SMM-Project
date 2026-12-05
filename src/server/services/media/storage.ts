@@ -26,6 +26,8 @@ export interface MediaStorage {
   ): Promise<{ sizeBytes: number; contentType: string | null } | null>;
   /** The object's first SNIFF_BYTES bytes. */
   head(path: string): Promise<Uint8Array>;
+  /** The whole object (used when publishing to a network that needs it). */
+  read(path: string): Promise<Uint8Array>;
   upload(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   remove(paths: string[]): Promise<void>;
   /** Signed read URLs, valid for `expiresIn` seconds, by path. */
@@ -99,6 +101,11 @@ export async function sessionMediaStorage(): Promise<MediaStorage> {
         );
       }
       return readAtMost(response.body, SNIFF_BYTES);
+    },
+    async read(path) {
+      const { data, error } = await files().download(path);
+      if (error) throw error;
+      return new Uint8Array(await data.arrayBuffer());
     },
     async upload(path, bytes, contentType) {
       const { error } = await files().upload(path, bytes, {

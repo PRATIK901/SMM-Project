@@ -92,7 +92,12 @@ export interface MediaToUpload {
   filename: string;
   contentType: string;
   sizeBytes: number;
-  bytes: Uint8Array;
+  mediaType: "PHOTO" | "VIDEO" | "DOCUMENT";
+  /**
+   * Reads the file from the media library. Lazy, so adapters that don't
+   * need the bytes (the Demo provider) never download them.
+   */
+  readBytes(): Promise<Uint8Array>;
 }
 
 /** A library file a post wants to use, for per-network media checks. */
@@ -116,10 +121,21 @@ export interface UploadedMedia {
   expiresAt: Date | null;
 }
 
+/** One file on a post being published, in the post's order. */
+export interface MediaToPublish extends UploadedMedia {
+  mediaType: "PHOTO" | "VIDEO" | "DOCUMENT";
+  /** Doc: media.facebook.tracking (Facebook videos only), else null. */
+  facebookTracking: {
+    universalVideoId: string | null;
+    customLabels: string[];
+  } | null;
+}
+
 /** What to publish for one profile (one PostDelivery). */
 export interface DeliveryToPublish {
+  /** The network's text override, or the post's text. */
   text: string | null;
-  media: UploadedMedia[];
+  media: MediaToPublish[];
   /** UTC, whole minute. */
   scheduledTime: Date;
 }

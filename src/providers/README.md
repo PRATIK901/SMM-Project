@@ -28,6 +28,11 @@ adapters never touch the database: services call them and store results.
   `validateMediaForNetwork()` before scheduling. Files are never transcoded,
   so a file that breaks a rule must be replaced. The Demo provider leaves it
   out instead of inventing limits.
+- **Dropping profiles for media:** `mediaProblemForProfile()` (registry)
+  decides from `uploadMedia` and `validateMedia` only. The composer lists the
+  profiles that would be dropped and asks before saving.
+- **Publishing media:** `uploadMedia` gets a `readBytes()` function instead
+  of bytes, so adapters that don't need the file (Demo) never download it.
 - **Tokens** returned by `completeConnect` / `refreshCredentials` are stored
   encrypted (AES-256-GCM, `src/server/crypto/encryption.ts`). Demo profiles
   have none.

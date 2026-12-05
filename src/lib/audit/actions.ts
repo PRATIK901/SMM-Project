@@ -38,6 +38,11 @@ export const AUDIT_ACTION_LABELS = {
   "media.uploaded": "Uploaded a media file",
   "media.imported": "Added a media file from a URL",
   "media.deleted": "Deleted a media file",
+  "post.created": "Created a post",
+  "post.updated": "Edited a post",
+  "post.deleted": "Deleted a post",
+  "delivery.rescheduled": "Rescheduled a post",
+  "delivery.deleted": "Deleted a scheduled post",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;

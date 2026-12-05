@@ -57,6 +57,7 @@ PUBLISHING
   Group 1─* PublishingPost
   PublishingPost *─* SocialProfile   [publishing_post_profiles]  target profiles
   PublishingPost *─* MediaAsset      [publishing_post_media]     ordered by position, FB tracking
+  PublishingPost 1─* PublishingPostNetworkText [publishing_post_network_texts] one text per network
   PublishingPost *─* Tag             [publishing_post_tags]
   PublishingPost 1─* PostDelivery *─1 SocialProfile   one per profile per scheduled time
   PostDelivery   ?─1 Message          (publishedMessage, once sent)
@@ -129,6 +130,7 @@ Metric keys, labels and formulas for each network are in
 | Invitation, TeamMember                        | whole tables                                                                                                         | inviting users and adding users to teams (requested in the Part 4 prompt; the doc's teams have no member list)                                                            |
 | SocialProfile                                 | `connectionStatus`, `providerKey`, `accessTokenEncrypted`, `refreshTokenEncrypted`, `tokenExpiresAt`, `lastSyncedAt` | provider adapter plumbing; tokens are AES-256-GCM encrypted (`src/server/crypto/encryption.ts`), demo profiles have none                                                  |
 | SocialProfile, Group                          | `demoData`                                                                                                           | marks what "Load demo data" created, so "Clear demo data" removes only that (Part 5)                                                                                      |
+| PublishingPostNetworkText                     | whole table (`network`, `text`)                                                                                      | the doc's text "(optional - per network)": one override per network on a post (Part 7)                                                                                    |
 | MediaAsset                                    | `storagePath`, `uploadedById`                                                                                        | our own storage: `<workspaceId>/<mediaId>` in the private Supabase bucket; `contentType` comes from the file's bytes; `expiresAt` stays null (library files don't expire) |
 | PostDelivery                                  | `publishedMessageId`, `errorMessage`; statuses PUBLISHING / PUBLISHED / FAILED                                       | our publishing pipeline (the doc shows only PENDING)                                                                                                                      |
 | CaseComment                                   | `body`, `authorId`                                                                                                   | the doc names internal comments but not their fields                                                                                                                      |

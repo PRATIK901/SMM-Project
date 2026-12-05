@@ -4,7 +4,7 @@ A living description of the SaaS as it exists **right now**. It is updated at
 the end of every build part (see CLAUDE.md, rule 8). "Socialdesk" is a
 placeholder name set in `src/config/brand.ts`.
 
-_Last updated: Part 6 — media library on Supabase Storage (2026-12-05)._
+_Last updated: Part 7 — publishing: composer, fan-out, calendar, sent posts, scheduler endpoint (2026-12-05)._
 
 ---
 
@@ -26,6 +26,7 @@ third-party social media management API, and it uses the reference spec in
 | 4    | App shell, settings (general, users, groups, tags, teams, queues), invitations, permissions, audit log page | Done   |
 | 5    | Provider adapter layer, Demo provider, Settings → Profiles, token encryption, plan limit, demo data         | Done   |
 | 6    | Media library: private Supabase Storage bucket and policies, uploads checked by bytes, URL import           | Done   |
+| 7    | Publishing: composer, fan-out, calendar (month/week/list), reschedule, sent posts, monthly limit, scheduler | Done   |
 
 ## 3. Features available to users
 
@@ -75,7 +76,7 @@ third-party social media management API, and it uses the reference spec in
   out.
 - **Theme:** light and dark mode via `next-themes` (class on `<html>`), using
   the light/dark palettes in `src/config/brand.ts`.
-- Publishing, Inbox, Cases, Reports and Listening are "Coming soon"
+- Inbox, Cases, Reports and Listening are "Coming soon"
   placeholders.
 
 **Dashboard (`/app`)**: welcome message, current workspace and role, plan,
@@ -96,6 +97,93 @@ trial status and trial end date (in the workspace's time zone).
 - **Clear demo data** removes exactly that (profiles marked `demoData`, the
   demo group and its posts, topics and cases). Profiles added one by one on
   the Profiles page are kept.
+
+**Publishing (`/app/publishing`)**
+
+Everyone in the workspace can see it; members, admins and owners can create,
+edit, reschedule and delete (viewers get no "New post" button, can't drag,
+and the composer pages show "no access"; the Server Actions refuse them too).
+
+- **Composer** (`/app/publishing/new`, and `/app/publishing/posts/<id>` to
+  edit; a full page):
+  - **Group, then profiles** from that group. The doc's rule "Multiple
+    profiles on a post must exist within the same group" is enforced on the
+    server (a profile from another group or workspace is refused); changing
+    the group clears profiles and tags from the old one. Only profiles whose
+    network can publish (the doc's publishing list) are offered; disconnected
+    ones never, and ones needing reconnection only for drafts.
+  - **Text** with a character counter (counts what people see as
+    characters, so an emoji with a skin tone is 1). No per-network length
+    limit is shown: the doc gives none. **Per-network versions** are
+    optional tabs ("Facebook version"); a network without one uses the main
+    text. Stored in `publishing_post_network_texts` (doc: text "optional -
+    per network").
+  - **Media** from the library or uploaded on the spot, **drag to reorder**
+    (plus up/down buttons); the order is saved as `position`, as in the doc
+    ("The order of objects in this array determines the media order on the
+    post"). The media rules note from Part 6 is shown here.
+  - **Facebook video tracking** (universal video ID ≤ 255 characters, up to
+    25 custom labels of ≤ 255 characters, one per line) appears only for a
+    video when a Facebook profile is selected. It is stored only in that
+    case, as the doc says it is "ignored for all other media types and
+    networks".
+  - **Tags:** only active tags available in the chosen group (any-group tags
+    or tags linked to the group).
+  - **Send times:** one or more, entered in the workspace time zone, shown as
+    "This makes N scheduled posts (P profiles × T times)". Seconds are
+    rounded down to the minute and every time must be in the future (after
+    rounding, so a time later in the current minute is refused), as the doc
+    says.
+  - **Actions:** **Save as draft** (times optional; a draft is never sent),
+    **Schedule** (needs a time), **Publish now** (one delivery per profile at
+    the current minute, sent straight away; results go to Sent posts).
+  - **Media a profile can't take:** before saving, the server checks each
+    profile against its provider (the `uploadMedia` capability and the
+    `validateMedia` hook). If some would be dropped, nothing is saved and the
+    composer lists them ("LinkedIn …: can't post media") with **Continue
+    without them** or **Go back**: never a silent drop. If every profile
+    would be dropped, saving is refused. The Demo provider accepts any media
+    on its publishing networks, so with demo profiles nothing is dropped.
+  - Posts with any delivery already sent can't be edited or deleted; their
+    other deliveries can still be rescheduled or deleted.
+- **Fan-out** (the doc's "Draft Post Fan-out"): saving creates one
+  `PublishingPost` and one `PostDelivery` per profile per send time (2
+  profiles × 2 times = 4 deliveries). Editing replaces the post's profiles,
+  media, tags, texts and deliveries.
+- **Calendar** (default view) in the workspace time zone:
+  - **Month** (6 weeks from Monday), **week** (7 days × 24 hours) and **list**
+    (the month, by day, plus "Drafts without a send time"). Previous / Today /
+    Next; the view and date live in the URL.
+  - **Filters:** profile, group, tag, status (Draft, Scheduled, Published,
+    Failed).
+  - Each item shows a network marker, the first file's thumbnail (with a
+    count when there are several), the time and the text.
+  - **Drag to reschedule:** onto another day (month view keeps the time) or
+    another hour (week view keeps the minutes). Rounding, "in the future" and
+    the monthly limit apply; a FAILED delivery moved this way is retried.
+    Published ones can't move.
+  - **Click** an item: text, status, failure reason, **Edit post**, **Delete
+    this one** (just that profile and time; a scheduled post left with no
+    deliveries is deleted, a draft stays) and **Delete whole post**.
+- **Sent posts** (`/app/publishing/sent`): published deliveries, newest
+  first, 50 per page: time, profile, text, thumbnail, up to 4 lifetime
+  metrics from the latest snapshot (labels from the metric catalog; the full
+  set comes with Reports, Part 11), **Open message** (links to
+  `/app/inbox?message=<id>`, which the Inbox will open in Part 9) and the
+  network link when the message has one.
+- **Monthly limit** (`Plan.maxScheduledPostsPerMonth`): every delivery of a
+  non-draft post counts in the calendar month of its send time, in the
+  workspace time zone: scheduled, published and failed alike, Publish now
+  included; drafts don't count. Saving or rescheduling over the limit is
+  refused with the month and the numbers. The check locks the workspace row,
+  so two saves at once can't both pass. (The seeded plans are unlimited.)
+- **Scheduler:** `GET` or `POST /api/cron/publish-due` with
+  `Authorization: Bearer <CRON_SECRET>` sends every due delivery (PENDING,
+  non-draft, send time reached), up to 50 per call, oldest first. Each is
+  claimed before sending, so overlapping calls never send twice. Without
+  `CRON_SECRET` the endpoint answers 401 to everyone. **Something must call
+  it every minute** in each deployment (Vercel Cron, Supabase pg_cron +
+  pg_net, GitHub Actions…); nothing does yet.
 
 **Media library (`/app/media`)**
 
@@ -219,6 +307,10 @@ trial status and trial end date (in the workspace's time zone).
 - Demo data: `demo_data.loaded`, `demo_data.cleared`.
 - Media: `media.uploaded`, `media.imported` (from a URL, with the URL),
   `media.deleted`.
+- Publishing: `post.created`, `post.updated` (with the action: draft,
+  schedule or publish_now, profile and delivery counts, and any dropped
+  profiles), `post.deleted`, `delivery.rescheduled` (from → to),
+  `delivery.deleted`.
 
 Labels for all of these are in `src/lib/audit/actions.ts`. Each change and its
 audit entry are written in the same database transaction.
@@ -237,28 +329,32 @@ Only an owner can grant OWNER, or act on an owner.
 
 ## 4. Pages / routes
 
-| Route                                                                           | Access                                 | What it shows                                                                           |
-| ------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------- |
-| `/`                                                                             | public                                 | Landing (app name, tagline, "Get started" and "Log in")                                 |
-| `/signup`                                                                       | signed out                             | Sign-up form + Google; "Check your email" state; honours `?next=` (used by invitations) |
-| `/login`                                                                        | signed out                             | Log-in form + Google; honours `?next=` return URL                                       |
-| `/forgot-password`                                                              | public                                 | Request a password-reset email                                                          |
-| `/reset-password`                                                               | via email link                         | Set a new password (needs the recovery session from the link)                           |
-| `/auth/callback`                                                                | route handler                          | Finishes Google sign-in and email links (`code` or `token_hash`)                        |
-| `/onboarding`                                                                   | signed in                              | Create a workspace (`?new=1` to create another)                                         |
-| `/invite/[token]`                                                               | public                                 | Accept an invitation (see Users settings)                                               |
-| `/app`                                                                          | member                                 | Dashboard; Load / Clear demo data (admin, owner)                                        |
-| `/app/publishing`, `/app/inbox`, `/app/cases`, `/app/reports`, `/app/listening` | member                                 | "Coming soon" placeholders                                                              |
-| `/app/media`                                                                    | member (upload, delete: member and up) | Media library (`?q=`, `?type=`, `?limit=`)                                              |
-| `/app/settings`                                                                 | —                                      | Redirects to `/app/settings/general` (`next.config.ts`)                                 |
-| `/app/settings/general`                                                         | admin, owner                           | Workspace name and time zone                                                            |
-| `/app/settings/users`                                                           | admin, owner                           | Members, invitations                                                                    |
-| `/app/settings/profiles`                                                        | admin, owner                           | Social profiles: connect (demo), status, sync, disconnect, remove                       |
-| `/app/settings/groups`                                                          | admin, owner                           | Groups and their profiles                                                               |
-| `/app/settings/tags`                                                            | admin, owner                           | Tags                                                                                    |
-| `/app/settings/teams`                                                           | admin, owner                           | Teams and their members                                                                 |
-| `/app/settings/queues`                                                          | admin, owner                           | Queues and their teams                                                                  |
-| `/app/settings/audit-log`                                                       | owner                                  | Audit log (`?before=` pages back)                                                       |
+| Route                                                        | Access                                 | What it shows                                                                           |
+| ------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/`                                                          | public                                 | Landing (app name, tagline, "Get started" and "Log in")                                 |
+| `/signup`                                                    | signed out                             | Sign-up form + Google; "Check your email" state; honours `?next=` (used by invitations) |
+| `/login`                                                     | signed out                             | Log-in form + Google; honours `?next=` return URL                                       |
+| `/forgot-password`                                           | public                                 | Request a password-reset email                                                          |
+| `/reset-password`                                            | via email link                         | Set a new password (needs the recovery session from the link)                           |
+| `/auth/callback`                                             | route handler                          | Finishes Google sign-in and email links (`code` or `token_hash`)                        |
+| `/onboarding`                                                | signed in                              | Create a workspace (`?new=1` to create another)                                         |
+| `/invite/[token]`                                            | public                                 | Accept an invitation (see Users settings)                                               |
+| `/app`                                                       | member                                 | Dashboard; Load / Clear demo data (admin, owner)                                        |
+| `/app/inbox`, `/app/cases`, `/app/reports`, `/app/listening` | member                                 | "Coming soon" placeholders                                                              |
+| `/app/publishing`                                            | member (edit: member and up)           | Calendar (`?view=month\|week\|list&date=&profile=&group=&tag=&status=`)                 |
+| `/app/publishing/new`, `/app/publishing/posts/[postId]`      | member and up                          | Composer: new post, edit post                                                           |
+| `/app/publishing/sent`                                       | member                                 | Sent posts with lifetime metrics (`?before=` pages back)                                |
+| `/api/cron/publish-due`                                      | `Bearer CRON_SECRET`                   | Scheduler: sends due deliveries                                                         |
+| `/app/media`                                                 | member (upload, delete: member and up) | Media library (`?q=`, `?type=`, `?limit=`)                                              |
+| `/app/settings`                                              | —                                      | Redirects to `/app/settings/general` (`next.config.ts`)                                 |
+| `/app/settings/general`                                      | admin, owner                           | Workspace name and time zone                                                            |
+| `/app/settings/users`                                        | admin, owner                           | Members, invitations                                                                    |
+| `/app/settings/profiles`                                     | admin, owner                           | Social profiles: connect (demo), status, sync, disconnect, remove                       |
+| `/app/settings/groups`                                       | admin, owner                           | Groups and their profiles                                                               |
+| `/app/settings/tags`                                         | admin, owner                           | Tags                                                                                    |
+| `/app/settings/teams`                                        | admin, owner                           | Teams and their members                                                                 |
+| `/app/settings/queues`                                       | admin, owner                           | Queues and their teams                                                                  |
+| `/app/settings/audit-log`                                    | owner                                  | Audit log (`?before=` pages back)                                                       |
 
 Settings pages check the permission on the server and show a "You don't have
 access" notice to other roles; the data is not loaded for them.
@@ -272,13 +368,14 @@ Signed-out visitors to `/app/**` or `/onboarding` are redirected to
 Full details, ER summary and the list of app-only fields:
 **`docs/DATA-MODEL.md`**. Schema: `prisma/schema.prisma`. Migration
 `20261204120000_init`, `20261204200000_audit_log_account_events` and
-`20261205090000_invitations_team_members` and `20261206090000_demo_data_flags`
-are applied to Supabase.
+`20261205090000_invitations_team_members`, `20261206090000_demo_data_flags`
+and `20261207090000_publishing_network_texts` are applied to Supabase.
 
-- **39 tables** in 10 areas: tenancy (users, workspaces, memberships,
+- **40 tables** in 10 areas: tenancy (users, workspaces, memberships,
   invitations),
   organisation (groups, teams, team members, queues, tags), social profiles, media,
-  publishing (posts, target profiles, ordered media, tags, deliveries),
+  publishing (posts, target profiles, ordered media, tags, per-network
+  texts, deliveries),
   inbox (messages, actions, tags), cases (assignees, messages, tags,
   comments), analytics (daily profile metrics, lifetime post metrics),
   listening (topics, theme groups, themes, listening messages) and billing
@@ -322,7 +419,10 @@ are applied to Supabase.
 - **Repositories** (`src/server/repositories/`): users, memberships,
   invitations, workspaces, plans, subscriptions, audit logs, groups, tags,
   teams, queues, social profiles, messages, metrics, deliveries, demo data,
-  media.
+  media, publishing.
+  - The scheduler's due-delivery lookup (`findDueDeliveries`) is the second
+    global query: it returns only ids and workspace ids, and each delivery
+    is then published in its own workspace.
   - Every query filters by `workspaceId`, and updates and deletes are
     `updateMany`/`deleteMany` scoped to the workspace, so an id from another
     workspace matches nothing.
@@ -379,9 +479,16 @@ results.
   docs". None is registered. Each is written only once that network's
   official API documentation is supplied.
 - **Publishing service** (`src/server/services/publishing/publish-delivery.ts`):
-  claims a PENDING delivery (so it's never sent twice), calls the provider,
-  stores the message linked to the post and marks the delivery PUBLISHED, or
-  FAILED with the reason. There is no publishing UI or scheduler yet.
+  claims a PENDING delivery of a non-draft post (so it's never sent twice,
+  and drafts never), uploads each file with the provider's `uploadMedia` in
+  the post's order (bytes are read lazily, so the Demo provider never
+  downloads them), publishes the network's text version or the post's
+  text, stores the message linked to the post and marks the delivery
+  PUBLISHED, or FAILED with the reason. Facebook tracking is passed only for
+  Facebook videos.
+- **Which profiles can take a post's media:** `mediaProblemForProfile()` in
+  `registry.ts`, from the provider's `uploadMedia` capability and
+  `validateMedia` hook only.
 
 ## 7. Access control (how to protect new code)
 
@@ -417,43 +524,46 @@ there is a user.
 
 ## 8. Technical building blocks in place
 
-| Area             | What exists                                                                                                                                                                                                                                                                                                                                                                                                       | Where                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                                                                                                                                                                                                          | `src/app`                                                                                                   |
-| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode                                                                                                                                                                                               | `src/components/ui`, `src/components/providers`                                                             |
-| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                                                                                                                                                                                                              | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
-| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                                                                                                                                                                                                               | `src/server/email/send-email.ts`                                                                            |
-| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                                                                                                                                                                                                            | `src/config/brand.ts`, `public/brand/`                                                                      |
-| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                                                                                                                                                                                                        | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
-| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                                                                                                                                                                                                                  | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
-| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                                                                                                                                                                                                      | `prisma/`, `src/config/plans.ts`                                                                            |
-| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                                                                                                                                                                                                       | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
-| Env validation   | Zod-validated public and server env                                                                                                                                                                                                                                                                                                                                                                               | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
-| Media storage    | Private bucket + policies (`npm run storage:setup`), byte sniffing for the 21 doc types, browser upload (single request or TUS), safe URL download, signed preview URLs                                                                                                                                                                                                                                           | `scripts/setup-storage.ts`, `src/lib/media`, `src/server/services/media`, `src/components/media`            |
-| Client data      | TanStack Query provider                                                                                                                                                                                                                                                                                                                                                                                           | `src/components/providers/app-providers.tsx`                                                                |
-| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                                                                                                                                                                                                    | `src/lib/dates.ts`                                                                                          |
-| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                                                                                                                                                                                                           | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
-| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation, encryption, provider tables vs the doc, Demo provider, media types vs the doc, byte sniffing, URL download guard); Playwright smoke, auth, workspace-admin, profiles and media tests (test accounts auto-deleted); live-DB isolation, settings-service, profile and media tests (including the storage policies) | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
+| Area             | What exists                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Framework        | Next.js 16 App Router, TypeScript strict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/app`                                                                                                   |
+| UI               | Tailwind CSS v4, shadcn/ui (sidebar, sheet, dialog, alert-dialog, dropdown-menu, table, badge, avatar, checkbox, textarea, tooltip, sonner toasts, card, field, input, native-select, …); next-themes for dark mode                                                                                                                                                                                                                                                                                                                                                                                           | `src/components/ui`, `src/components/providers`                                                             |
+| App shell        | Sidebar + top bar; navigation config                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `src/app/app/layout.tsx`, `src/components/app`, `src/config/navigation.ts`                                  |
+| Email            | `sendEmail()` stub (no provider yet, `TODO(email)`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `src/server/email/send-email.ts`                                                                            |
+| Branding         | App name, description, colours (light/dark), logo path                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `src/config/brand.ts`, `public/brand/`                                                                      |
+| Auth / Supabase  | Browser, server and proxy clients; session refresh + route protection; auth Server Actions; callback route                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `src/lib/supabase/*`, `src/proxy.ts`, `src/app/(auth)`, `src/app/auth/callback`                             |
+| Database         | Prisma 7 client via pooled connection; CLI via direct connection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `src/server/db.ts`, `prisma7.config.ts`                                                                     |
+| Schema / seed    | 39-table schema, three migrations, plan seed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `prisma/`, `src/config/plans.ts`                                                                            |
+| Metrics          | Per-network metric catalog generated from the reference doc                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/lib/metrics/catalog.ts`, `scripts/`                                                                    |
+| Env validation   | Zod-validated public and server env                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `src/lib/env.ts`, `src/server/env.ts`                                                                       |
+| Media storage    | Private bucket + policies (`npm run storage:setup`), byte sniffing for the 21 doc types, browser upload (single request or TUS), safe URL download, signed preview URLs                                                                                                                                                                                                                                                                                                                                                                                                                                       | `scripts/setup-storage.ts`, `src/lib/media`, `src/server/services/media`, `src/components/media`            |
+| Client data      | TanStack Query provider                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/components/providers/app-providers.tsx`                                                                |
+| Dates            | UTC storage, display in user time zone, wall-clock input → UTC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `src/lib/dates.ts`                                                                                          |
+| Forms/validation | React Hook Form + Zod; the same schema validates on the client and in the Server Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `src/lib/auth/schemas.ts`, `src/lib/settings/schemas.ts`, `src/components/forms`, `src/components/settings` |
+| Tests            | Vitest unit tests (roles, permission matrix, schemas, invitations, audit formatting, navigation, encryption, provider tables vs the doc, Demo provider, media types vs the doc, byte sniffing, URL download guard, rounding, fan-out, monthly counting across time zones, composer limits, cron auth); Playwright smoke, auth, workspace-admin, profiles, media and publishing tests (test accounts auto-deleted); live-DB isolation, settings-service, profile, media (including the storage policies) and publishing tests (fan-out, rounding, same-group rule, dropped profiles, monthly limit, scheduler) | `tests/unit`, `tests/e2e`, `tests/db`                                                                       |
 
 ## 9. Environment variables
 
 Part 5 adds `ENCRYPTION_KEY`, optional until a real network stores tokens.
 Part 6 adds `SUPABASE_STORAGE_BUCKET` (required) and `MEDIA_MAX_FILE_SIZE_MB`
-(read only by `npm run storage:setup`). The Supabase dashboard settings auth needs
+(read only by `npm run storage:setup`). Part 7 adds `CRON_SECRET` (optional;
+the scheduler endpoint is off without it). Empty optional values (`KEY=`)
+count as unset. The Supabase dashboard settings auth needs
 (redirect URLs, Google provider, password length) are in `README.md`, step 4.
 
-| Variable                               | Used by            | Purpose                                                           |
-| -------------------------------------- | ------------------ | ----------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server   | Supabase project URL                                              |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server   | Supabase publishable (client) key                                 |
-| `DATABASE_URL`                         | app, seed, test:db | Pooled Postgres connection (6543)                                 |
-| `DIRECT_URL`                           | Prisma CLI         | Direct Postgres connection (5432)                                 |
-| `ENCRYPTION_KEY` (optional for now)    | server             | 32-byte base64 key encrypting stored network tokens (AES-256-GCM) |
-| `SUPABASE_STORAGE_BUCKET`              | server, setup      | This environment's private media bucket, e.g. `media-development` |
-| `MEDIA_MAX_FILE_SIZE_MB`               | storage:setup      | Bucket's per-file limit; can't exceed the project's global limit  |
-| `PLAYWRIGHT_PORT` (optional)           | e2e tests          | Port for the test dev server                                      |
-| `PLAYWRIGHT_BASE_URL` (optional)       | e2e tests          | Test an already running deployment                                |
-| `E2E_EMAIL_DOMAIN` (optional)          | e2e tests          | Domain for throwaway test accounts (default `example.com`)        |
+| Variable                               | Used by            | Purpose                                                                  |
+| -------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`             | browser + server   | Supabase project URL                                                     |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server   | Supabase publishable (client) key                                        |
+| `DATABASE_URL`                         | app, seed, test:db | Pooled Postgres connection (6543)                                        |
+| `DIRECT_URL`                           | Prisma CLI         | Direct Postgres connection (5432)                                        |
+| `ENCRYPTION_KEY` (optional for now)    | server             | 32-byte base64 key encrypting stored network tokens (AES-256-GCM)        |
+| `SUPABASE_STORAGE_BUCKET`              | server, setup      | This environment's private media bucket, e.g. `media-development`        |
+| `MEDIA_MAX_FILE_SIZE_MB`               | storage:setup      | Bucket's per-file limit; can't exceed the project's global limit         |
+| `CRON_SECRET` (optional)               | scheduler endpoint | 32+ character secret callers send as `Bearer` to `/api/cron/publish-due` |
+| `PLAYWRIGHT_PORT` (optional)           | e2e tests          | Port for the test dev server                                             |
+| `PLAYWRIGHT_BASE_URL` (optional)       | e2e tests          | Test an already running deployment                                       |
+| `E2E_EMAIL_DOMAIN` (optional)          | e2e tests          | Domain for throwaway test accounts (default `example.com`)               |
 
 ## 10. Reference specification summary
 
@@ -496,3 +606,13 @@ later parts, without copying its branding):
 - **Files over 50 MiB** can't be uploaded on the current (Free) Supabase
   plan; the resumable path is in place for a higher limit but has only been
   checked against Supabase's responses, not with a real large upload.
+- **Nothing calls the scheduler yet.** Scheduled posts are sent only when
+  something calls `/api/cron/publish-due` (see Publishing). Set
+  `CRON_SECRET` and a once-a-minute caller when deploying.
+- **Background sends and media bytes:** the scheduler has no user session,
+  so it can't read the private bucket. The Demo provider doesn't need the
+  bytes; the first real network adapter that uploads files will need a
+  server storage key (until then such a send would fail with a clear
+  reason). Publish now reads files with the user's session.
+- **"Open message"** on Sent posts points at the Inbox, which arrives in
+  Part 9.

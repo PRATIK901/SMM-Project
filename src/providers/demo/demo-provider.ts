@@ -175,7 +175,9 @@ export const demoProvider: SocialProvider = {
           : delivery.media.length > 1
             ? "ALBUM"
             : delivery.media.length === 1
-              ? "PHOTO"
+              ? delivery.media[0]!.mediaType === "VIDEO"
+                ? "VIDEO"
+                : "PHOTO"
               : "TEXT",
     };
   },

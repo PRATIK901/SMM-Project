@@ -53,6 +53,7 @@ function fakeStorage(limit = 1000) {
         : null;
     },
     head: async (path) => files.get(path)!.bytes.subarray(0, SNIFF_BYTES),
+    read: async (path) => files.get(path)!.bytes,
     upload: async (path, bytes, contentType) => {
       if (files.has(path)) throw new Error("exists");
       files.set(path, { bytes, contentType });

@@ -13,7 +13,14 @@ import { resumableUploadEndpoint } from "@/lib/media/resumable";
 import { RESUMABLE_CHUNK_BYTES } from "@/lib/media/upload";
 import { createClient } from "@/lib/supabase/client";
 
-export type UploadOutcome = { ok: true } | { ok: false; error: string };
+export interface UploadedAsset {
+  id: string;
+  mediaType: "PHOTO" | "VIDEO" | "DOCUMENT";
+  contentType: string;
+}
+
+export type UploadOutcome =
+  { ok: true; asset: UploadedAsset } | { ok: false; error: string };
 
 function errorOf(result: Extract<ActionResult, { ok: false }>): string {
   return (
@@ -106,5 +113,7 @@ export async function uploadMediaFile(
     mediaId,
     filename: file.name,
   });
-  return completed.ok ? { ok: true } : { ok: false, error: errorOf(completed) };
+  return completed.ok
+    ? { ok: true, asset: completed.data }
+    : { ok: false, error: errorOf(completed) };
 }

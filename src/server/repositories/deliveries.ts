@@ -20,14 +20,23 @@ export async function findDeliveryToPublish(
   });
 }
 
-/** PENDING → PUBLISHING. False if it wasn't pending (already taken). */
+/**
+ * PENDING → PUBLISHING. False if it wasn't pending (already taken) or its
+ * post is a draft.
+ */
 export async function claimDelivery(
   workspaceId: string,
   deliveryId: string,
   db?: Db,
 ): Promise<boolean> {
   const { count } = await resolveDb(db).postDelivery.updateMany({
-    where: { workspaceId, id: deliveryId, deliveryStatus: "PENDING" },
+    // Drafts are never sent, even if they have send times.
+    where: {
+      workspaceId,
+      id: deliveryId,
+      deliveryStatus: "PENDING",
+      publishingPost: { isDraft: false },
+    },
     data: { deliveryStatus: "PUBLISHING", errorMessage: null },
   });
   return count === 1;

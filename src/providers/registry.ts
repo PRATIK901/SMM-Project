@@ -55,4 +55,25 @@ export function validateMediaForNetwork(
   return provider.validateMedia?.(network, media) ?? [];
 }
 
+/**
+ * Why a profile can't take a post's media, or null if it can. Used to warn
+ * before profiles are dropped (the doc: "If a request includes multiple
+ * profiles and the attached media is not supported for one of those
+ * profiles, the unsupported profile will be dropped"). Rules come only from
+ * the provider: its `uploadMedia` capability and `validateMedia` hook. The
+ * Demo provider accepts any media on its publishing networks.
+ */
+export function mediaProblemForProfile(
+  providerKey: string,
+  network: Network,
+  media: MediaForValidation[],
+): string | null {
+  if (media.length === 0) return null;
+  if (!capabilitiesFor(providerKey, network).uploadMedia) {
+    return "can't post media";
+  }
+  const issues = validateMediaForNetwork(providerKey, network, media);
+  return issues.length > 0 ? issues.map((i) => i.message).join(" ") : null;
+}
+
 export { DEMO_PROVIDER_KEY, demoProvider };
