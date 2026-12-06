@@ -3,7 +3,7 @@
  * (to hide controls) and server (to enforce; see requirePermission).
  *
  * - VIEWER: read-only everywhere.
- * - MEMBER: + publishing, inbox and cases.
+ * - MEMBER: + publishing, inbox, cases and listening topics.
  * - ADMIN: + workspace settings (general, users, groups, tags, teams, queues),
  *   except billing and deleting the workspace.
  * - OWNER: everything, including billing, deleting the workspace, the audit
@@ -18,6 +18,7 @@ export const PERMISSION_MIN_ROLE = {
   "publishing.manage": "MEMBER",
   "inbox.manage": "MEMBER",
   "cases.manage": "MEMBER",
+  "listening.manage": "MEMBER",
   "settings.manage": "ADMIN",
   "members.manage": "ADMIN",
   "billing.manage": "OWNER",

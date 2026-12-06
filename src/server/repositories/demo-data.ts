@@ -6,7 +6,6 @@ import type {
   CaseType,
   PostType,
 } from "@/generated/prisma/enums";
-import type { DemoListeningMessage } from "@/providers/demo/listening";
 
 import { type Db, resolveDb } from "./db";
 
@@ -211,102 +210,6 @@ export async function createCaseForMessages(
     },
     select: { id: true },
   });
-}
-
-export async function createTopicWithThemes(
-  workspaceId: string,
-  input: {
-    groupId: string;
-    name: string;
-    topicType: string;
-    description: string;
-    keywords: string[];
-    themeGroup: string;
-    themes: string[];
-    availabilityTime: Date;
-  },
-  db?: Db,
-) {
-  const client = resolveDb(db);
-  const topic = await client.topic.create({
-    data: {
-      workspaceId,
-      groupId: input.groupId,
-      name: input.name,
-      topicType: input.topicType,
-      description: input.description,
-      keywords: input.keywords,
-      availabilityTime: input.availabilityTime,
-      themeGroups: {
-        create: {
-          name: input.themeGroup,
-          themes: {
-            create: input.themes.map((name) => ({ name })),
-          },
-        },
-      },
-    },
-    select: {
-      id: true,
-      themeGroups: { select: { themes: { select: { id: true, name: true } } } },
-    },
-  });
-  const order = new Map(input.themes.map((name, i) => [name, i]));
-  const themeIds = topic.themeGroups[0].themes
-    .sort((a, b) => order.get(a.name)! - order.get(b.name)!)
-    .map((t) => t.id);
-  return { id: topic.id, themeIds };
-}
-
-export async function insertListeningMessages(
-  workspaceId: string,
-  topicId: string,
-  themeIds: string[],
-  messages: DemoListeningMessage[],
-  db?: Db,
-) {
-  const client = resolveDb(db);
-  const rows = messages.map((m) => ({ id: crypto.randomUUID(), message: m }));
-  for (let i = 0; i < rows.length; i += 500) {
-    const chunk = rows.slice(i, i + 500);
-    await client.listeningMessage.createMany({
-      data: chunk.map(({ id, message: m }) => ({
-        id,
-        workspaceId,
-        topicId,
-        guid: m.guid,
-        network: m.network,
-        contentCategory: "TEXT" as const,
-        createdTime: m.createdTime,
-        text: m.text,
-        fromName: m.fromName,
-        fromScreenName: m.fromScreenName,
-        fromFollowersCount: m.fromFollowersCount,
-        hashtags: m.hashtags,
-        keywords: m.keywords,
-        sentiment: m.sentiment,
-        sentimentRaw: m.sentimentRaw,
-        language: m.language,
-        locationCountry: m.locationCountry,
-        likes: m.likes,
-        replies: m.replies,
-        sharesCount: m.sharesCount,
-        engagements: m.engagements,
-        impressions: m.impressions,
-      })),
-      skipDuplicates: true,
-    });
-    if (themeIds.length > 0) {
-      await client.listeningMessageTheme.createMany({
-        data: chunk.map(({ id, message: m }) => ({
-          workspaceId,
-          listeningMessageId: id,
-          themeId: themeIds[m.themeIndex % themeIds.length],
-        })),
-        skipDuplicates: true,
-      });
-    }
-  }
 }
 
 /**

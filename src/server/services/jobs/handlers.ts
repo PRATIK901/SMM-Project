@@ -21,6 +21,7 @@ import {
   updateProfileCredentials,
 } from "@/server/repositories/social-profiles";
 
+import { collectTopic } from "../listening/collect";
 import type { BackgroundMediaStorage } from "../media/admin-storage";
 import { providerFor, tokenContext } from "../profiles/provider-context";
 import {
@@ -276,6 +277,14 @@ const cleanupHandler: JobHandler<"CLEANUP"> = {
   },
 };
 
+const collectListeningHandler: JobHandler<"COLLECT_LISTENING"> = {
+  async run({ topicId }, ctx) {
+    const result = await collectTopic(ctx.workspaceId, topicId, ctx.now);
+    if (!result) return "The topic no longer exists.";
+    return `${result.stored} new message${result.stored === 1 ? "" : "s"} stored.`;
+  },
+};
+
 export const JOB_HANDLERS: { [T in JobType]: JobHandler<T> } = {
   PUBLISH_DELIVERY: publishDeliveryHandler,
   SYNC_MESSAGES: syncMessagesHandler,
@@ -283,4 +292,5 @@ export const JOB_HANDLERS: { [T in JobType]: JobHandler<T> } = {
   SYNC_POST_METRICS: syncPostMetricsHandler,
   REFRESH_CREDENTIALS: refreshCredentialsHandler,
   CLEANUP: cleanupHandler,
+  COLLECT_LISTENING: collectListeningHandler,
 };

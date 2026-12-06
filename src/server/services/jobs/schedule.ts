@@ -12,6 +12,7 @@ import {
   listWorkspaceIdsForJobs,
   type NewJob,
 } from "@/server/repositories/jobs";
+import { listTopicsForJobs } from "@/server/repositories/listening";
 import { findDueDeliveries } from "@/server/repositories/publishing";
 
 /** Due deliveries queued per tick (the rest are queued on the next ones). */
@@ -33,6 +34,7 @@ export interface ScheduleSummary {
  *   SYNC_POST_METRICS every 6 hours, REFRESH_CREDENTIALS when its token
  *   expires within a day.
  * - CLEANUP once a day per workspace.
+ * - COLLECT_LISTENING every hour per listening topic.
  * - Deliveries stuck in PUBLISHING (the server stopped mid-send) become
  *   FAILED; old finished jobs are deleted.
  * De-duplication keys make running this every minute (or twice) harmless.
@@ -113,6 +115,14 @@ export async function scheduleJobs(
       type: "CLEANUP",
       payload: {},
       dedupeKey: jobKeys.cleanup(workspaceId, now),
+    });
+  }
+  for (const topic of await listTopicsForJobs(scope)) {
+    jobs.push({
+      workspaceId: topic.workspaceId,
+      type: "COLLECT_LISTENING",
+      payload: { topicId: topic.id },
+      dedupeKey: jobKeys.collectListening(topic.id, now),
     });
   }
   const recurring = await enqueueJobs(jobs, now);

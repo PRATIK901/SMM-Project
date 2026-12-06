@@ -8,7 +8,7 @@ import type {
   CaseType,
   Network,
 } from "@/generated/prisma/enums";
-import { demoListeningMessages } from "@/providers/demo/listening";
+import { LISTENING_NETWORKS } from "@/lib/listening/fields";
 import { profileGuid } from "@/providers/demo/messages";
 import {
   NETWORKS,
@@ -23,12 +23,16 @@ import {
   createDemoGroup,
   createPlannedPost,
   createPublishedPosts,
-  createTopicWithThemes,
   deleteDemoData,
   findDemoGroup,
-  insertListeningMessages,
   listMessagesForProfiles,
 } from "@/server/repositories/demo-data";
+import {
+  countTopics,
+  createTopic,
+  lockTopicLimit,
+  type TopicDefinition,
+} from "@/server/repositories/listening";
 import {
   countActiveProfiles,
   createProfiles,
@@ -37,6 +41,7 @@ import {
 import { UserError } from "@/server/user-error";
 
 import { type Actor, audit } from "./actor";
+import { collectTopic } from "./listening/collect";
 import { profileLimitMessage } from "./profiles/connection";
 import { syncProfile } from "./profiles/sync";
 
@@ -65,52 +70,78 @@ const CASE_SHAPES: {
   { type: "GENERAL", priority: "UNDEFINED", status: "CLOSED" },
 ];
 
-const DEMO_TOPICS = [
+const DEMO_TOPICS: Omit<TopicDefinition, "groupId">[] = [
   {
     name: "Brand mentions",
     topicType: "BRAND_HEALTH",
     description: "What people say about our brands.",
     keywords: ["Northwind Coffee", "Lumen & Co", "Harbor Bikes"],
-    themeGroup: "Conversation drivers",
-    themes: ["Product quality", "Customer service", "Pricing"],
+    keywordMode: "ANY",
+    excludeTerms: ["giveaway"],
+    networks: [...LISTENING_NETWORKS],
+    themeGroups: [
+      {
+        name: "Conversation drivers",
+        themes: [
+          { name: "Product quality", keywords: ["quality", "taste"] },
+          { name: "Customer service", keywords: ["service", "staff"] },
+          { name: "Pricing", keywords: ["price", "prices", "value"] },
+        ],
+      },
+    ],
   },
   {
     name: "Coffee industry",
     topicType: "INDUSTRY_INSIGHTS",
     description: "Trends in specialty coffee.",
     keywords: ["specialty coffee", "cold brew", "oat milk"],
-    themeGroup: "Trends",
-    themes: ["Sustainability", "New drinks", "Home brewing"],
+    keywordMode: "ANY",
+    excludeTerms: [],
+    networks: ["INSTAGRAM", "TIKTOK", "YOUTUBE", "BLUESKY", "WWW"],
+    themeGroups: [
+      {
+        name: "Trends",
+        themes: [
+          { name: "Sustainability", keywords: ["sustainable", "compostable"] },
+          { name: "New drinks", keywords: ["seasonal menu", "new flavour"] },
+          { name: "Home brewing", keywords: ["home brewing", "grinder"] },
+        ],
+      },
+    ],
   },
 ];
 
-/** Two listening topics (the doc's BRAND_HEALTH and INDUSTRY_INSIGHTS types) with themes and messages. */
+/**
+ * The two demo listening topics (the doc's BRAND_HEALTH and
+ * INDUSTRY_INSIGHTS types), as many as the plan's topic limit leaves room
+ * for, filled from the Demo listening source over the demo history.
+ */
 async function createDemoTopics(
-  workspaceId: string,
+  actor: Actor,
   groupId: string,
   since: Date,
   now: Date,
 ) {
-  await Promise.all(
-    DEMO_TOPICS.map(async (topic) => {
-      const created = await createTopicWithThemes(workspaceId, {
-        groupId,
-        ...topic,
-        availabilityTime: since,
-      });
-      await insertListeningMessages(
+  const workspaceId = actor.workspaceId;
+  const ids = await getDb().$transaction(async (tx) => {
+    const limit = await lockTopicLimit(workspaceId, tx);
+    const room =
+      limit === null
+        ? DEMO_TOPICS.length
+        : Math.max(0, limit - (await countTopics(workspaceId, tx)));
+    const out: string[] = [];
+    for (const topic of DEMO_TOPICS.slice(0, room)) {
+      const created = await createTopic(
         workspaceId,
-        created.id,
-        created.themeIds,
-        demoListeningMessages(
-          `${workspaceId}:${topic.name}`,
-          topic.keywords,
-          created.themeIds.length,
-          since,
-          now,
-        ),
+        { ...topic, groupId, availabilityTime: since },
+        tx,
       );
-    }),
+      out.push(created.id);
+    }
+    return out;
+  });
+  await Promise.all(
+    ids.map((id) => collectTopic(workspaceId, id, now, { since })),
   );
 }
 
@@ -210,7 +241,7 @@ export async function loadDemoData(
     inBatches(setup.profiles, 5, (p) =>
       syncProfile(workspaceId, p.id, { since, now }),
     ),
-    createDemoTopics(workspaceId, setup.groupId, since, now),
+    createDemoTopics(actor, setup.groupId, since, now),
   ]);
 
   const ownGuid = (p: { networkType: Network; nativeId: string }) =>

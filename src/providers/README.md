@@ -12,6 +12,7 @@ adapters never touch the database: services call them and store results.
 | `errors.ts`     | `UnsupportedCapabilityError`, `NotImplementedProviderError`                                                                                                             |
 | `demo/`         | The Demo provider: stable fake data for every network (seeded random)                                                                                                   |
 | `networks/*.ts` | One **placeholder** per real network. Every method throws "Not implemented: provide the official API docs". Not registered.                                             |
+| `listening/`    | The `ListeningSource` interface and the Demo listening source (see below)                                                                                               |
 
 ## Rules
 
@@ -70,3 +71,15 @@ adapters never touch the database: services call them and store results.
   reply where the Post Types table has a reply, comment or DM type; like is
   off everywhere; metrics where the doc has count metrics; no credential
   refresh.
+
+## Listening sources (`listening/`)
+
+Listening topics are filled through `ListeningSource` (`listening/types.ts`):
+`collect(request)` gets a topic's keywords, any/all mode, exclusions,
+networks, the workspace's connected profiles and a period, and returns
+messages with the doc's Listening Message Fields (plus the connected
+profile id, an opaque distribution type and a repost flag).
+`getListeningSource()` returns the **Demo source** (`listening/demo.ts`),
+which fills only the fields the doc lists per network. The listening
+service, not the source, applies the topic query and themes and stores the
+messages. A real source is added only once its official docs are supplied.

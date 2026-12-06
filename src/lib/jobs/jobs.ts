@@ -13,6 +13,7 @@ export const JOB_TYPES = [
   "SYNC_POST_METRICS",
   "REFRESH_CREDENTIALS",
   "CLEANUP",
+  "COLLECT_LISTENING",
 ] as const satisfies readonly JobType[];
 
 export const JOB_STATUSES = [
@@ -29,6 +30,7 @@ export const JOB_TYPE_LABELS: Record<JobType, string> = {
   SYNC_POST_METRICS: "Sync post metrics",
   REFRESH_CREDENTIALS: "Refresh sign-in",
   CLEANUP: "Clean up",
+  COLLECT_LISTENING: "Collect listening messages",
 };
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
@@ -67,6 +69,8 @@ export const JOB_SCHEDULE = {
   keepFailedJobsMs: 30 * 24 * 60 * 60_000,
   /** A delivery left PUBLISHING this long was interrupted mid-send. */
   stuckPublishingMs: 10 * 60_000,
+  /** New messages for each listening topic from the listening source. */
+  collectListeningEveryMs: 60 * 60_000,
 } as const;
 
 /** The tick's work budget: claims stop after this, well inside maxDuration. */
@@ -84,6 +88,7 @@ export const JOB_PAYLOAD_SCHEMAS = {
   SYNC_POST_METRICS: z.object({ profileId: id }),
   REFRESH_CREDENTIALS: z.object({ profileId: id }),
   CLEANUP: z.object({}),
+  COLLECT_LISTENING: z.object({ topicId: id }),
 } satisfies Record<JobType, z.ZodType>;
 
 export type JobPayload<T extends JobType> = z.infer<
@@ -113,4 +118,6 @@ export const jobKeys = {
     `refresh:${profileId}:${tokenExpiresAt.toISOString()}`,
   cleanup: (workspaceId: string, now: Date) =>
     `cleanup:${workspaceId}:${now.toISOString().slice(0, 10)}`,
+  collectListening: (topicId: string, now: Date) =>
+    `collect-listening:${topicId}:${period(now, JOB_SCHEDULE.collectListeningEveryMs)}`,
 };

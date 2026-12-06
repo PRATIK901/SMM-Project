@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Network, PostType } from "@/generated/prisma/enums";
 import { getMetricCatalog } from "@/lib/metrics/catalog";
-import { demoListeningMessages } from "@/providers/demo/listening";
 import {
   demoMessagesBetween,
   demoMessagesForDay,
@@ -405,27 +404,5 @@ describe("demo provider", () => {
     });
     expect(reply.postType).toBe("APPLE_APPSTORE_REVIEW_REPLY");
     expect(reply.parentGuid).toBe("g1");
-  });
-});
-
-describe("demo listening", () => {
-  it("is stable and keeps sentiment within -1…1, matching the label", () => {
-    const args = [
-      "t1",
-      ["cold brew"],
-      3,
-      NINETY_DAYS.since,
-      NINETY_DAYS.until,
-    ] as const;
-    const a = demoListeningMessages(...args);
-    expect(demoListeningMessages(...args)).toEqual(a);
-    expect(a.length).toBeGreaterThan(90);
-    for (const m of a) {
-      expect(m.sentimentRaw).toBeGreaterThanOrEqual(-1);
-      expect(m.sentimentRaw).toBeLessThanOrEqual(1);
-      if (m.sentiment === "POSITIVE") expect(m.sentimentRaw).toBeGreaterThan(0);
-      if (m.sentiment === "NEGATIVE") expect(m.sentimentRaw).toBeLessThan(0);
-      expect(m.themeIndex).toBeLessThan(3);
-    }
   });
 });

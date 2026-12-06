@@ -145,11 +145,14 @@ export function BreakdownChart({
   buckets,
   total,
   max = 10,
+  valueLabel = "Followers",
 }: {
   label: string;
   buckets: { bucket: string; label: string; value: number }[];
   total: number;
   max?: number;
+  /** What the values count (the bar's name and the table's column). */
+  valueLabel?: string;
 }) {
   const top = buckets.slice(0, max);
   return (
@@ -205,7 +208,7 @@ export function BreakdownChart({
               />
               <Bar
                 dataKey="value"
-                name="Followers"
+                name={valueLabel}
                 fill={COLORS[0]}
                 isAnimationActive={false}
               />
@@ -223,7 +226,7 @@ export function BreakdownChart({
                     Group
                   </th>
                   <th scope="col" className="p-1 text-right">
-                    Followers
+                    {valueLabel}
                   </th>
                   <th scope="col" className="p-1 text-right">
                     Share

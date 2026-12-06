@@ -22,6 +22,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   "publishing.manage": ["OWNER", "ADMIN", "MEMBER"],
   "inbox.manage": ["OWNER", "ADMIN", "MEMBER"],
   "cases.manage": ["OWNER", "ADMIN", "MEMBER"],
+  "listening.manage": ["OWNER", "ADMIN", "MEMBER"],
   "settings.manage": ["OWNER", "ADMIN"],
   "members.manage": ["OWNER", "ADMIN"],
   "billing.manage": ["OWNER"],

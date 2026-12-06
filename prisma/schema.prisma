@@ -210,6 +210,12 @@ enum CaseMessageDirection {
   SENT
 }
 
+/// App: how a topic's include keywords combine (topic builder: any / all).
+enum ListeningKeywordMode {
+  ANY
+  ALL
+}
+
 /// Doc: Listening sentiment — positive, neutral, negative, unclassified.
 enum Sentiment {
   POSITIVE
@@ -592,6 +598,8 @@ model SocialProfile {
   deliveries             PostDelivery[]
   messages               Message[]
   metricsDaily           ProfileMetricDaily[]
+  /// Doc: "Connected Profile Data" in Listening topics.
+  listeningMessages      ListeningMessage[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, networkType, nativeId])
@@ -1111,11 +1119,17 @@ model Topic {
   /// Doc: topic_type (examples: BRAND_HEALTH, INDUSTRY_INSIGHTS; not a closed list).
   topicType        String
   description      String?
+  /// App (topic builder): keywords to include, combined by keywordMode.
   keywords         String[]
-  includeTerms     String[]
+  keywordMode      ListeningKeywordMode @default(ANY)
+  /// App (topic builder): a public message containing any of these is left out.
   excludeTerms     String[]
+  /// App (topic builder): networks collected; empty = every listening network.
+  networks         ListeningNetwork[]
   /// Doc: how far back data is available.
   availabilityTime DateTime? @db.Timestamptz(3)
+  /// App: end of the last window collected from the listening source.
+  lastCollectedAt  DateTime? @db.Timestamptz(3)
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -1151,6 +1165,8 @@ model Theme {
   workspaceId  String @db.Uuid
   themeGroupId String @db.Uuid
   name         String
+  /// App: a message belongs to the theme when its text contains any of these.
+  keywords     String[]
 
   workspace  Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   themeGroup ThemeGroup              @relation(fields: [workspaceId, themeGroupId], references: [workspaceId, id], onDelete: Cascade)
@@ -1168,8 +1184,17 @@ model ListeningMessage {
   id                  String           @id @default(uuid(7)) @db.Uuid
   workspaceId         String           @db.Uuid
   topicId             String           @db.Uuid
+  /// Doc: "Connected Profile Data" — set when the message is from one of the
+  /// workspace's connected profiles (filter: profile.eq / profile.neq).
+  customerProfileId   String?          @db.Uuid
   guid                String
   network             ListeningNetwork
+  /// Doc: distribution_type dimension. The doc gives no values: the
+  /// listening source's own value is stored as is.
+  distributionType    String?
+  /// Doc: "Scaling Metrics with Reposts" — Bluesky reposts are left out of
+  /// volume unless scale_metrics_with_reposts is true.
+  isRepost            Boolean          @default(false)
   contentCategory     ContentCategory?
   createdTime         DateTime         @db.Timestamptz(3)
   text                String?
@@ -1213,11 +1238,13 @@ model ListeningMessage {
 
   workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   topic     Topic                   @relation(fields: [workspaceId, topicId], references: [workspaceId, id], onDelete: Cascade)
+  profile   SocialProfile?          @relation(fields: [workspaceId, customerProfileId], references: [workspaceId, id], onDelete: Cascade)
   /// Doc: document.theme_ids.
   themes    ListeningMessageTheme[]
 
   @@unique([workspaceId, id])
   @@unique([topicId, guid])
+  @@index([workspaceId, customerProfileId])
   @@index([workspaceId, topicId, createdTime])
   @@index([topicId, network, createdTime])
   @@index([topicId, sentiment, createdTime])
@@ -1325,6 +1352,7 @@ enum JobType {
   SYNC_POST_METRICS
   REFRESH_CREDENTIALS
   CLEANUP
+  COLLECT_LISTENING
 }
 
 /// App: QUEUED (waiting for runAfter, including retries), RUNNING (claimed;
