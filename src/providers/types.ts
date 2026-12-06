@@ -165,8 +165,21 @@ export interface DateRange {
   end: string;
 }
 
+/**
+ * A breakdown metric's value (the doc's "*_by_*" keys, e.g.
+ * lifetime_snapshot.followers_by_country): bucket → count. The doc names
+ * these metrics but gives no value format, so this is the app's format.
+ * Buckets (src/lib/metrics/demographics.ts): ISO 3166-1 alpha-2 country
+ * codes; "City, CC"; "<F|M|U>.<age range>" for age and gender; "F" / "M" /
+ * "U" for gender; job functions and seniorities as the network names them.
+ */
+export type MetricBreakdown = Record<string, number>;
+
+/** A plain count or rate, or a breakdown. */
+export type MetricValue = number | MetricBreakdown;
+
 /** Metric values keyed by the doc's exact metric keys. */
-export type MetricValues = Record<string, number>;
+export type MetricValues = Record<string, MetricValue>;
 
 export interface DailyProfileMetrics {
   date: string;

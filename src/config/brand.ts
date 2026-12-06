@@ -8,7 +8,9 @@
  *   `src/app/globals.css`.
  * - `LOGO_PATH` points at a file in `public/`.
  *
- * "Socialdesk" is a placeholder name. Colours are a neutral grey palette.
+ * "Socialdesk" is a placeholder name. Colours are a neutral grey palette,
+ * except the chart colours: a colour-blind-safe set (Okabe-Ito hues), each
+ * at least 4.5:1 against the light and dark backgrounds (charts need 3:1).
  * Values use the OKLCH colour space (the format shadcn/ui uses).
  */
 
@@ -76,11 +78,11 @@ export const colors: { light: Palette; dark: Palette } = {
     border: "oklch(0.922 0 0)",
     input: "oklch(0.922 0 0)",
     ring: "oklch(0.708 0 0)",
-    "chart-1": "oklch(0.87 0 0)",
-    "chart-2": "oklch(0.556 0 0)",
-    "chart-3": "oklch(0.439 0 0)",
-    "chart-4": "oklch(0.371 0 0)",
-    "chart-5": "oklch(0.269 0 0)",
+    "chart-1": "oklch(0.532 0.131 244)",
+    "chart-2": "oklch(0.582 0.157 48.5)",
+    "chart-3": "oklch(0.532 0.112 165.1)",
+    "chart-4": "oklch(0.527 0.137 345.6)",
+    "chart-5": "oklch(0.505 0.103 92)",
     sidebar: "oklch(0.985 0 0)",
     "sidebar-foreground": "oklch(0.145 0 0)",
     "sidebar-primary": "oklch(0.205 0 0)",
@@ -109,11 +111,11 @@ export const colors: { light: Palette; dark: Palette } = {
     border: "oklch(1 0 0 / 10%)",
     input: "oklch(1 0 0 / 15%)",
     ring: "oklch(0.556 0 0)",
-    "chart-1": "oklch(0.87 0 0)",
-    "chart-2": "oklch(0.556 0 0)",
-    "chart-3": "oklch(0.439 0 0)",
-    "chart-4": "oklch(0.371 0 0)",
-    "chart-5": "oklch(0.269 0 0)",
+    "chart-1": "oklch(0.735 0.117 236.2)",
+    "chart-2": "oklch(0.753 0.158 76.8)",
+    "chart-3": "oklch(0.724 0.133 170.7)",
+    "chart-4": "oklch(0.744 0.12 342.3)",
+    "chart-5": "oklch(0.902 0.172 105)",
     sidebar: "oklch(0.205 0 0)",
     "sidebar-foreground": "oklch(0.985 0 0)",
     "sidebar-primary": "oklch(0.922 0 0)",

@@ -5,6 +5,7 @@ import { subDays } from "date-fns";
 import type { PostType } from "@/generated/prisma/enums";
 import { MESSAGE_HISTORY_LIMIT_DAYS, POST_TYPES } from "@/providers/networks";
 import type { DateRange } from "@/providers/types";
+import { lastCompleteDay } from "@/lib/metrics/time-zones";
 import { getDb } from "@/server/db";
 import {
   addPostMetricSnapshots,
@@ -221,11 +222,12 @@ export async function syncProfile(
   const since = clampToHistory(profile, options.since, now);
 
   const stored = await pullMessages(workspaceId, profile, since, now, noLimit);
-  // Metrics for complete days only: yesterday is the last one.
+  // Metrics for complete days only: yesterday in the network's own time
+  // zone (the doc's Profile Time Zone table) is the last one.
   const metricDays = await pullProfileMetrics(
     workspaceId,
     profile,
-    { start: day(since), end: day(subDays(now, 1)) },
+    { start: day(since), end: lastCompleteDay(profile.networkType, now) },
     noLimit,
   );
   await pullPostMetrics(

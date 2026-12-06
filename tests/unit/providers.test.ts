@@ -39,6 +39,7 @@ import {
   REAL_PROVIDERS,
 } from "@/providers/registry";
 import { CAPABILITIES, type ProfileContext } from "@/providers/types";
+import { demographicKind } from "@/lib/metrics/demographics";
 import { REFERENCE_DOC_PATH } from "../helpers/reference-metrics";
 
 const DOC = readFileSync(REFERENCE_DOC_PATH, "utf8");
@@ -342,9 +343,16 @@ describe("demo provider", () => {
       for (const day of days) {
         for (const [key, value] of Object.entries(day.metrics)) {
           expect(profileKeys.has(key), key).toBe(true);
-          expect(Number.isInteger(value) && value >= 0, `${key}=${value}`).toBe(
-            true,
-          );
+          // Counts, or demographics as { bucket: count } (the app's format).
+          const counts =
+            typeof value === "number" ? [value] : Object.values(value);
+          expect(
+            demographicKind(key) !== null || typeof value === "number",
+            key,
+          ).toBe(true);
+          for (const n of counts) {
+            expect(Number.isInteger(n) && n >= 0, `${key}=${n}`).toBe(true);
+          }
         }
       }
       expect(demoProfileMetricsForDay(network, "1", "2026-11-01", 300)).toEqual(

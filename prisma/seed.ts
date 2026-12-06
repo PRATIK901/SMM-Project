@@ -27,8 +27,17 @@ async function main() {
   for (const plan of PLANS) {
     const saved = await prisma.plan.upsert({
       where: { code: plan.code },
-      create: { code: plan.code, name: plan.name, ...plan.limits },
-      update: { name: plan.name, ...plan.limits },
+      create: {
+        code: plan.code,
+        name: plan.name,
+        ...plan.limits,
+        premiumAnalytics: plan.premiumAnalytics,
+      },
+      update: {
+        name: plan.name,
+        ...plan.limits,
+        premiumAnalytics: plan.premiumAnalytics,
+      },
     });
 
     for (const [currency, byInterval] of Object.entries(plan.prices)) {

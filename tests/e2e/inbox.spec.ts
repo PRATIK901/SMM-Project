@@ -80,7 +80,10 @@ test("inbox: filter, act on messages, and receive new ones live", async ({
     page.getByRole("button", { name: "Message types (1)" }),
   ).toBeVisible();
   const rows = messageList(page).getByRole("listitem");
-  await expect(rows.first()).toBeVisible();
+  // Each inbox API call takes several seconds on the dev server (first
+  // compile plus the round trip to Supabase), so allow as long as the
+  // first list load above.
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
   for (const text of await rows.allInnerTexts()) {
     expect(text).toContain("IG DM");
   }
@@ -90,7 +93,7 @@ test("inbox: filter, act on messages, and receive new ones live", async ({
     .first()
     .getByRole("button", { name: /^Open message from / })
     .click();
-  await expect(detail(page)).toBeVisible();
+  await expect(detail(page)).toBeVisible({ timeout: 30_000 });
   await expect(detail(page).getByText("IG DM")).toBeVisible();
   await expect(detail(page).getByRole("button", { name: "Like" })).toHaveCount(
     0,

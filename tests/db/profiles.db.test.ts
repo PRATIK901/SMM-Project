@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { subDays } from "date-fns";
 import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -22,6 +23,7 @@ const connection = await import("@/server/services/profiles/connection");
 const { publishDelivery } =
   await import("@/server/services/publishing/publish-delivery");
 const demo = await import("@/server/services/demo-data");
+const { lastCompleteDay } = await import("@/lib/metrics/time-zones");
 
 type Actor = import("@/server/services/actor").Actor;
 
@@ -123,9 +125,16 @@ describe("demo profiles", () => {
     ).toBe(true);
     expect(messages.every((m) => m.workspaceId === asA.workspaceId)).toBe(true);
     expect(messages.some((m) => m.parentMessageId !== null)).toBe(true);
+    // From 30 days ago to the last complete day in Instagram's own time
+    // zone (PST/PDT, the doc's Profile Time Zone table): 29 or 30 days.
+    const firstDay = subDays(now, 30).toISOString().slice(0, 10);
+    const lastDay = lastCompleteDay("INSTAGRAM", now);
+    const expectedDays =
+      (Date.parse(lastDay) - Date.parse(firstDay)) / 86_400_000 + 1;
+    expect([29, 30]).toContain(expectedDays);
     expect(
       await db.profileMetricDaily.count({ where: { profileId: profile.id } }),
-    ).toBe(30);
+    ).toBe(expectedDays);
     expect(
       await db.postMetricLifetime.count({
         where: { workspaceId: asA.workspaceId },

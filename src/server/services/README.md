@@ -43,3 +43,19 @@ payload schema, label and key in `src/lib/jobs/jobs.ts`, a handler in
   one transaction.
 - `view.ts` — `listCasesPage()` (cursor paging), `getCaseDetail()` (one
   timeline of messages, comments and history), `getCaseOptions()`.
+
+## Analytics (`analytics/`)
+
+- `query.ts` — the doc-style query service behind `/api/analytics/*`:
+  `queryProfileAnalytics()` (one row per profile per day) and
+  `queryPostAnalytics()` (published posts, latest lifetime metrics, the
+  doc's fields, sort and paging). Requests are parsed and limited by
+  `src/lib/analytics/request.ts` (100 profiles, 1 year, page sizes 1000 /
+  50, 10,000 results). Profile ids from another workspace are refused;
+  premium metrics need a plan with `premiumAnalytics`.
+- `reports.ts` — the Reports pages: `reportScope()` (profiles, period,
+  previous period, premium flag), `profilePerformanceReport()`,
+  `networkReport()`, `postPerformanceReport()` and
+  `tagPerformanceReport()`. Calculated metrics come from
+  `src/lib/metrics/formulas.ts`; premium metrics are dropped before any
+  formula runs on plans without premium analytics.

@@ -283,6 +283,8 @@ model Plan {
   maxUsers                  Int?
   maxScheduledPostsPerMonth Int?
   maxTopics                 Int?
+  /// App: shows the doc's "Premium Analytics Required" metrics.
+  premiumAnalytics          Boolean  @default(false)
   createdAt                 DateTime @default(now()) @db.Timestamptz(3)
   updatedAt                 DateTime @updatedAt @db.Timestamptz(3)
 

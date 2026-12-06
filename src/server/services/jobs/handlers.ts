@@ -2,6 +2,7 @@ import "server-only";
 
 import type { JobType } from "@/generated/prisma/enums";
 import { JOB_SCHEDULE, type JobPayload } from "@/lib/jobs/jobs";
+import { lastCompleteDay } from "@/lib/metrics/time-zones";
 import { ProviderError } from "@/providers/errors";
 import { getProvider } from "@/providers/registry";
 import { encryptSecret } from "@/server/crypto/encryption";
@@ -175,14 +176,16 @@ const syncProfileMetricsHandler: JobHandler<"SYNC_PROFILE_METRICS"> = {
     const found = await connectedProfile(ctx, profileId);
     if (!found.profile) return found.note;
     const { profile } = found;
-    // The last few complete days (yesterday back), so late figures land.
-    const end = new Date(ctx.now.getTime() - DAY_MS);
+    // The last few complete days (yesterday back, in the network's own
+    // time zone per the doc's Profile Time Zone table), so late figures land.
+    const end = lastCompleteDay(profile.networkType, ctx.now);
     const start = new Date(
-      ctx.now.getTime() - JOB_SCHEDULE.profileMetricsDays * DAY_MS,
+      Date.parse(`${end}T00:00:00Z`) -
+        (JOB_SCHEDULE.profileMetricsDays - 1) * DAY_MS,
     );
     const days = await asReadJob(() =>
       syncProfileMetrics(ctx.workspaceId, profile.id, {
-        range: { start: day(start), end: day(end) },
+        range: { start: day(start), end },
         beforeCall: limiter(profile, ctx.now),
       }),
     );

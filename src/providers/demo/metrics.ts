@@ -1,10 +1,11 @@
 /**
  * Demo metric values. Uses ONLY the metric keys the reference doc lists for
- * each network (src/lib/metrics/catalog.ts), and only the ones whose value
- * is a plain count. The doc gives no value format for breakdowns ("*_by_*"),
- * rates and scores ("*_rate", "*_per_*", "net_sentiment_score") or
- * durations and money (units unspecified), so the demo leaves those out
- * rather than guess.
+ * each network (src/lib/metrics/catalog.ts): plain counts, and the
+ * follower demographics ("followers_by_*") in the app's breakdown format
+ * ({ bucket: count }, see MetricBreakdown). The doc gives no value format
+ * for other breakdowns ("posts_sent_by_*"), rates and scores ("*_rate",
+ * "*_per_*", "net_sentiment_score") or durations and money (units
+ * unspecified), so the demo leaves those out rather than guess.
  */
 import type {
   ContentCategory,
@@ -12,8 +13,13 @@ import type {
   PostType,
 } from "@/generated/prisma/enums";
 import { getMetricCatalog } from "@/lib/metrics/catalog";
+import {
+  type DemographicKind,
+  demographicKeys,
+  demographicKind,
+} from "@/lib/metrics/demographics";
 
-import type { MetricValues } from "../types";
+import type { MetricBreakdown, MetricValues } from "../types";
 import { createRandom, hashSeed, type Random } from "./random";
 
 const NOT_A_COUNT =
@@ -95,7 +101,7 @@ function valueFor(
  * Makes related values add up: "x" = "x_organic" + "x_paid" when all three
  * keys exist, "*_unique" ≤ its base, and net follower growth = gained − lost.
  */
-function reconcile(values: MetricValues, rng: Random) {
+function reconcile(values: Record<string, number>, rng: Random) {
   for (const key of Object.keys(values)) {
     const organic = `${key}_organic`;
     const paid = `${key}_paid`;
@@ -137,11 +143,85 @@ export function demoProfileMetricsForDay(
   const reach = Math.round(
     audience * rng.float(0.05, 0.3) * (weekend ? 0.7 : 1),
   );
-  const values: MetricValues = {};
+  const values: Record<string, number> = {};
   for (const key of demoProfileMetricKeys(network)) {
     values[key] = valueFor(scaleOf(key), reach, audience, rng);
   }
-  return reconcile(values, rng);
+  const followers = values["lifetime_snapshot.followers_count"] ?? audience;
+  const breakdowns: MetricValues = {};
+  for (const key of demographicKeys(network)) {
+    breakdowns[key] = demoBreakdown(
+      demographicKind(key)!,
+      followers,
+      createRandom(hashSeed("demographics", nativeId, key)),
+    );
+  }
+  return { ...reconcile(values, rng), ...breakdowns };
+}
+
+const BUCKETS: Record<DemographicKind, string[]> = {
+  age_gender: ["F", "M", "U"].flatMap((g) =>
+    ["13-17", "18-24", "25-34", "35-44", "45-54", "55-64", "65+"].map(
+      (age) => `${g}.${age}`,
+    ),
+  ),
+  gender: ["F", "M", "U"],
+  country: ["US", "IN", "GB", "BR", "DE", "CA", "AU", "MX", "FR", "ES"],
+  city: [
+    "New York, US",
+    "Mumbai, IN",
+    "London, GB",
+    "São Paulo, BR",
+    "Berlin, DE",
+    "Toronto, CA",
+    "Sydney, AU",
+    "Mexico City, MX",
+    "Paris, FR",
+    "Madrid, ES",
+  ],
+  job_function: [
+    "Marketing",
+    "Sales",
+    "Engineering",
+    "Operations",
+    "Business Development",
+    "Education",
+    "Media and Communication",
+    "Information Technology",
+  ],
+  seniority: [
+    "Entry",
+    "Senior",
+    "Manager",
+    "Director",
+    "VP",
+    "CXO",
+    "Owner",
+    "Unpaid",
+  ],
+};
+
+/**
+ * A stable demographic breakdown that adds up to `total` (the profile's
+ * audience shape doesn't change from day to day; only its size does).
+ */
+function demoBreakdown(
+  kind: DemographicKind,
+  total: number,
+  rng: Random,
+): MetricBreakdown {
+  const buckets = BUCKETS[kind];
+  const weights = buckets.map((_, i) => rng.float(0.2, 1) / (i + 1) ** 0.6);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const out: MetricBreakdown = {};
+  let left = total;
+  buckets.forEach((bucket, i) => {
+    const value =
+      i === buckets.length - 1 ? left : Math.round((total * weights[i]!) / sum);
+    out[bucket] = Math.max(0, Math.min(value, left));
+    left -= out[bucket]!;
+  });
+  return out;
 }
 
 /** Lifetime metrics for one published post. */
@@ -160,7 +240,7 @@ export function demoPostMetrics(
   const isVideo =
     post.contentCategory === "VIDEO" || /VIDEO|TIKTOK/.test(post.postType);
   const isStory = post.postType === "INSTAGRAM_STORY";
-  const values: MetricValues = {};
+  const values: Record<string, number> = {};
   for (const key of demoPostMetricKeys(network)) {
     if (/video|annotation|card_|reels|red_/.test(key) && !isVideo) continue;
     if (/story_/.test(key) && !isStory) continue;

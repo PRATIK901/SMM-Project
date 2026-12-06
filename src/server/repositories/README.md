@@ -22,10 +22,12 @@ another workspace's rows (CLAUDE.md, rule 5).
 | `rate-limits.ts`                                                      | Token buckets keyed by provider/network/profile; no tenant data                                                                                                                                                                                                           |
 | `publishing.ts`                                                       | By `workspaceId` (posts, deliveries, calendar, sent posts, plan-limit lock). One global lookup: `findDueDeliveries` for the scheduler returns only ids with their workspace id                                                                                            |
 | `media.ts`                                                            | By `workspaceId`; storage objects are looked up only under the workspace's own `<workspaceId>/` folder                                                                                                                                                                    |
+| `analytics.ts`                                                        | By `workspaceId`: profiles, daily profile metrics, the last available followers count (raw SQL with the workspace in the `WHERE`), published posts with their latest lifetime snapshot and tags, tags, and the plan's premium flag                                        |
 
 Every function takes an optional `db` (a Prisma transaction) as its last
 argument, so services can combine several calls in one transaction.
 Cross-workspace tests: `tests/db/repositories.db.test.ts`,
 `tests/db/settings.db.test.ts`, `tests/db/profiles.db.test.ts` and
 `tests/db/media.db.test.ts` (which also checks the storage policies) and
-`tests/db/publishing.db.test.ts` and `tests/db/jobs.db.test.ts`.
+`tests/db/publishing.db.test.ts`, `tests/db/jobs.db.test.ts`,
+`tests/db/cases.db.test.ts` and `tests/db/analytics.db.test.ts`.

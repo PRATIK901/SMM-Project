@@ -24,6 +24,8 @@ export interface PlanDefinition {
     maxScheduledPostsPerMonth: number | null;
     maxTopics: number | null;
   };
+  /** Shows the metrics the doc marks "Premium Analytics Required". */
+  premiumAnalytics: boolean;
   /** prices[currency][interval] in minor units. */
   prices: Record<PlanCurrency, Record<PlanInterval, number>>;
 }
@@ -41,18 +43,32 @@ const FREE_OF_CHARGE: PlanDefinition["prices"] = {
 };
 
 export const PLANS: readonly PlanDefinition[] = [
-  { code: "FREE", name: "Free", limits: UNLIMITED, prices: FREE_OF_CHARGE },
+  {
+    code: "FREE",
+    name: "Free",
+    limits: UNLIMITED,
+    premiumAnalytics: false,
+    prices: FREE_OF_CHARGE,
+  },
   {
     code: "STARTER",
     name: "Starter",
     limits: UNLIMITED,
+    premiumAnalytics: false,
     prices: FREE_OF_CHARGE,
   },
-  { code: "PRO", name: "Pro", limits: UNLIMITED, prices: FREE_OF_CHARGE },
+  {
+    code: "PRO",
+    name: "Pro",
+    limits: UNLIMITED,
+    premiumAnalytics: true,
+    prices: FREE_OF_CHARGE,
+  },
   {
     code: "AGENCY",
     name: "Agency",
     limits: UNLIMITED,
+    premiumAnalytics: true,
     prices: FREE_OF_CHARGE,
   },
 ];
